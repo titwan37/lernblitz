@@ -10,15 +10,9 @@ const STORAGE_KEYS = {
     DASHSCOPE_KEY: 'lernblitz_dashscope_key'
 };
 
-// Fastest free OpenRouter models ordered by low-latency MoE / small active params & German quality
+// OpenRouter auto-router for currently available free models (avoids 404s on retired :free slugs)
 const OPENROUTER_FAST_MODELS = [
-    'google/gemma-4-26b-a4b-it:free',
-    'nvidia/nemotron-3-nano-30b-a3b:free',
-    'openai/gpt-oss-20b:free',
-    'nvidia/nemotron-nano-9b-v2:free',
-    'google/gemma-4-31b-it:free',
-    'meta-llama/llama-3.3-70b-instruct:free',
-    'meta-llama/llama-3.2-3b-instruct:free'
+    'openrouter/free'
 ];
 
 // Set your OpenRouter key here or enter it once in the UI ("Turbo-Einstellungen")
@@ -692,11 +686,15 @@ function splitLessonIntoChunks(text, numChunks = 4) {
  * Compact prompt: short JSON keys cut output tokens by ~38% = ~38% faster generation.
  */
 function buildCompactPrompt(chunkText, count, focusHint) {
-    return `Erstelle EXAKT ${count} präzise, kurze Multiple-Choice-Fragen (${focusHint}) aus dem Text.
-Sprache: wie der Text (Standard: Deutsch).
-Antworte NUR mit validem JSON ohne Markdown:
-{"q":[{"q":"Frage","o":["A","B","C","D"],"c":0,"e":"1 kurzer Satz Erklärung","t":"Thema"}]}
-Regeln: o hat exakt 4 kurze Antworten, c ist 0-3 (Index der richtigen Antwort), keine Duplikate.
+    const detected = detectContentLanguage(chunkText);
+    return `Create EXACTLY ${count} high-quality, concise multiple-choice questions (${focusHint}) based on the text.
+Language requirement: strictly write all questions, options, and explanations in ${detected.name}.
+Respond ONLY with valid JSON without markdown fences:
+{"q":[{"q":"Question text","o":["A","B","C","D"],"c":0,"e":"1 concise sentence explanation","t":"Topic"}]}
+Rules:
+- "o" must have exactly 4 plausible options.
+- "c" is an integer (0-3) pointing to the correct option.
+- No duplicate questions. Ensure clarity and correct grammar.
 
 Text:
 """
@@ -788,7 +786,7 @@ async function fetchOpenRouterBatch(chunkText, count, focusHint, batchIdx, apiKe
                     temperature: 0.25,
                     max_tokens: 1100,
                     messages: [
-                        { role: 'system', content: 'Du bist ein schneller Quiz-Generator. Antworte ausschließlich mit kompaktem, validem JSON.' },
+                        { role: 'system', content: 'You are a fast quiz generator. Reply ONLY with compact, valid JSON in the language requested by the user.' },
                         { role: 'user', content: prompt }
                     ]
                 })
@@ -873,7 +871,7 @@ async function fetchOllamaBatch(chunkText, count, focusHint) {
             stream: false,
             format: 'json',
             messages: [
-                { role: 'system', content: 'Antworte nur mit kompaktem JSON.' },
+                { role: 'system', content: 'Reply ONLY with compact, valid JSON in the language requested by the user.' },
                 { role: 'user', content: buildCompactPrompt(chunkText, count, focusHint) }
             ]
         })
@@ -1966,30 +1964,45 @@ if ('speechSynthesis' in window) {
 /**
  * Detect language of the input document based on script and common stopwords
  */
-function detectContentLanguage(text) {
-    // Japanese: Hiragana, Katakana, CJK Unified Ideographs
-    if (/[\u3040-\u309f\u30a0-\u30ff]/.test(text)) {
-        return { code: 'ja', name: 'Japanese (日本語)' };
-    }
-    
-    const lower = text.toLowerCase();
-    // Indonesian high-frequency stopwords
-    const idTokens = (lower.match(/\b(yang|dan|di|ke|dari|adalah|untuk|pada|ini|itu|dengan|sebagai)\b/g) || []).length;
-    // German stopwords
-    const deTokens = (lower.match(/\b(der|die|das|und|in|den|von|zu|mit|ist|im|für)\b/g) || []).length;
-    // French stopwords
-    const frTokens = (lower.match(/\b(le|la|les|des|un|une|et|dans|par|pour|est|que)\b/g) || []).length;
+function detectContentLanguage(text, logDiag = true) {
+    const sample = String(text || '');
+    let result = { code: 'en', name: 'English' };
 
-    if (idTokens > 10 && idTokens > deTokens && idTokens > frTokens) {
-        return { code: 'id', name: 'Indonesian (Bahasa Indonesia)' };
+    if (/[\u3040-\u309f\u30a0-\u30ff]/.test(sample)) {
+        result = { code: 'ja', name: 'Japanese (日本語)' };
+    } else {
+        const lower = sample.toLowerCase();
+        const scores = {
+            de: (lower.match(/\b(der|die|das|und|in|den|von|zu|mit|ist|im|für|auf|eine|ein|nicht|als|auch|werden|bei)\b/g) || []).length,
+            fr: (lower.match(/\b(le|la|les|des|un|une|et|dans|par|pour|est|que|qui|avec|sur|pas|nous|vous|sont)\b/g) || []).length,
+            it: (lower.match(/\b(il|lo|la|i|gli|le|un|una|che|di|da|in|con|su|per|non|sono|come|anche)\b/g) || []).length,
+            id: (lower.match(/\b(yang|dan|di|ke|dari|adalah|untuk|pada|ini|itu|dengan|sebagai|dalam|atau|tidak)\b/g) || []).length,
+            en: (lower.match(/\b(the|and|is|are|of|to|in|that|for|with|on|as|by|this|from|be|not|or)\b/g) || []).length
+        };
+        const labels = {
+            de: 'German (Deutsch)',
+            fr: 'French (Français)',
+            it: 'Italian (Italiano)',
+            id: 'Indonesian (Bahasa Indonesia)',
+            en: 'English'
+        };
+        let bestCode = 'en';
+        let bestScore = scores.en;
+        for (const code of ['de', 'fr', 'it', 'id']) {
+            if (scores[code] > bestScore) {
+                bestScore = scores[code];
+                bestCode = code;
+            }
+        }
+        if (bestScore > 0) {
+            result = { code: bestCode, name: labels[bestCode] };
+        }
     }
-    if (deTokens > 10 && deTokens > frTokens) {
-        return { code: 'de', name: 'German (Deutsch)' };
+
+    if (logDiag && typeof diagLog === 'function') {
+        diagLog('INFO', `Detected content language: '${result.code}'`, result.name);
     }
-    if (frTokens > 10) {
-        return { code: 'fr', name: 'French (Français)' };
-    }
-    return { code: 'en', name: 'English' };
+    return result;
 }
 
 function detectLanguage() {
@@ -2118,7 +2131,13 @@ window.addEventListener('DOMContentLoaded', () => {
         } 
         else if (e.key.toLowerCase() === 'r' && !state.quiz.answeredCurrent) {
             const q = state.quiz.questions[state.quiz.currentIndex];
-            if (q) speakText(q.question);   
+            if (q) {
+                const sourceText = (state.lesson && state.lesson.text) ? state.lesson.text : q.question;
+                const lang = (sourceText.length > 80 && typeof detectContentLanguage === 'function')
+                    ? detectContentLanguage(sourceText, false).code
+                    : currentLang;
+                speakText(q.question, lang);
+            }
         }
         else if (e.key === 'Enter' && state.quiz.answeredCurrent) {
             e.preventDefault();
