@@ -30,7 +30,7 @@ Built to eliminate student generation wait times, **LernBlitz** couples a parall
 flowchart TD
     A[Upload .pdf or .md] --> B[Text Normalization & FNV-1a Hash]
     B --> C{Cache Hit}
-    C -->|Yes| D[Launch Quiz Instantly (0 ms)]
+    C -->|Yes| D[Launch Quiz Instantly - 0 ms]
     C -->|No| E[Split Text into 4 Chunks]
     
     E --> F1[Batch 1: 5 Questions]
