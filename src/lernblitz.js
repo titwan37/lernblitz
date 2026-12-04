@@ -422,7 +422,8 @@ async function autoProbeFastestLlm() {
         .sort((a, b) => a.ms - b.ms);
 
     if (ok.length > 0) {
-        const fastest = ok[0];
+        const openRouter = ok.find((x) => x.provider === 'openrouter');
+        const fastest = openRouter && openRouter.ms <= ok[0].ms + 150 ? openRouter : ok[0];
         state.provider = fastest.provider;
         saveSettings();
         if (pill && lamp && text) {
@@ -1736,18 +1737,51 @@ function escapeHtml(str) {
 /* =========================================================================
    11. INITIALIZATION (All DOM listeners safely bound after DOMContentLoaded)
    ========================================================================= */
-let I18N = {
-    de: {
-        header_subtitle: 'Turbo-Quiz aus PDF & Markdown',
-        nav_lesson: 'Lektion',
-        nav_quiz: 'Quiz',
-        nav_leaderboard: 'Bestenliste',
-        nav_achievements: 'Erfolge',
-        test_endpoints: 'LLM-Endpunkte testen (OpenRouter · Qwen · Ollama)',
-        clear_cache: 'Cache leeren',
-        save: 'Speichern',
-    },
-};
+const DIAG_LOGS = [];
+function diagLog(level, msg, detail = '') {
+    const ts = new Date().toLocaleTimeString();
+    const entry = { ts, level, msg, detail };
+    DIAG_LOGS.push(entry);
+    if (DIAG_LOGS.length > 100) DIAG_LOGS.shift();
+    const list = document.getElementById('diag-log-list');
+    const count = document.getElementById('diag-count');
+    const lamp = document.getElementById('diag-lamp');
+    if (count) count.textContent = String(DIAG_LOGS.length);
+    if (lamp && level === 'ERROR') lamp.className = 'w-1.5 h-1.5 rounded-full bg-rose-500';
+    if (list) {
+        const color = level === 'ERROR' ? 'text-rose-400' : level === 'WARN' ? 'text-amber-300' : 'text-emerald-300';
+        const row = document.createElement('div');
+        row.className = color;
+        row.textContent = `[${ts}] [${level}] ${msg}${detail ? ' — ' + detail : ''}`;
+        list.appendChild(row);
+        list.scrollTop = list.scrollHeight;
+    }
+}
+
+function toggleDiagConsole() {
+    document.getElementById('diag-panel')?.classList.toggle('hidden');
+}
+
+function clearDiagLogs() {
+    DIAG_LOGS.length = 0;
+    const list = document.getElementById('diag-log-list');
+    const count = document.getElementById('diag-count');
+    const lamp = document.getElementById('diag-lamp');
+    if (list) list.innerHTML = '';
+    if (count) count.textContent = '0';
+    if (lamp) lamp.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400';
+}
+
+window.addEventListener('error', (e) => {
+    diagLog('ERROR', e.message || 'Uncaught error', `${e.filename || ''}:${e.lineno || 0}`);
+});
+
+window.addEventListener('unhandledrejection', (e) => {
+    const reason = e.reason instanceof Error ? `${e.reason.name}: ${e.reason.message}` : String(e.reason);
+    diagLog('ERROR', 'Unhandled Promise rejection', reason);
+});
+
+let I18N = {};
 
 async function loadI18nCatalog() {
     try {
@@ -1757,9 +1791,12 @@ async function loadI18nCatalog() {
             if (data && typeof data === 'object') {
                 I18N = data;
                 try { localStorage.setItem('lernblitz_i18n', JSON.stringify(data)); } catch {}
+                return;
             }
         }
-    } catch {
+        diagLog('WARN', `Failed to fetch ./src/lernblitz_i18n.json (HTTP ${res.status})`);
+    } catch (err) {
+        diagLog('WARN', 'Cannot fetch ./src/lernblitz_i18n.json (use HTTP server instead of file://)', err?.message || String(err));
         try {
             const cached = JSON.parse(localStorage.getItem('lernblitz_i18n') || 'null');
             if (cached && typeof cached === 'object') I18N = cached;
@@ -1778,22 +1815,33 @@ function detectLanguage() {
     return 'de';
 }
 
-function setLanguage(lang) {
+async function setLanguage(lang) {
+    if (!I18N || !I18N[lang]) {
+        await loadI18nCatalog();
+    }
     const code = ['de', 'fr', 'en', 'it'].includes(lang) ? lang : 'de';
     localStorage.setItem('lernblitz_lang', code);
     document.documentElement.lang = code;
     const sel = document.getElementById('lang-select');
     if (sel) sel.value = code;
     const dict = I18N[code] || I18N.de;
+    if (!dict) {
+        diagLog('WARN', `i18n dictionary missing for '${code}'`);
+        return;
+    }
+    let updated = 0;
     document.querySelectorAll('[data-i18n]').forEach((el) => {
         const key = el.getAttribute('data-i18n');
-        if (key && dict[key]) el.textContent = dict[key];
+        if (key && dict[key]) {
+            el.textContent = dict[key];
+            updated++;
+        }
     });
+    diagLog('INFO', `Language switched to '${code}'`, `${updated} elements updated`);
 }
 
-window.addEventListener('DOMContentLoaded', async () => {
-    await loadI18nCatalog();
-    setLanguage(detectLanguage());
+window.addEventListener('DOMContentLoaded', () => {
+    void loadI18nCatalog().then(() => setLanguage(detectLanguage()));
     void autoProbeFastestLlm();
     initPWA();
     loadSettings();

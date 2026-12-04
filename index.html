@@ -298,16 +298,16 @@
               <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
               4× PARALLEL TURBO-ENGINE
             </div>
-            <h2 class="text-2xl sm:text-3xl font-bold leading-tight">
-              Lektion rein, <span class="text-gradient-io">Blitz-Quiz</span> raus.
+            <h2 data-i18n="hero_title" class="text-2xl sm:text-3xl font-bold leading-tight">
+              Lektion rein, Blitz-Quiz raus.
             </h2>
-            <p class="text-sm text-slate-600 dark:text-slate-400">
-              Lade eine <strong>.PDF</strong>- oder <strong>.MD</strong>-Datei hoch. Dank paralleler OpenRouter-Generierung &amp; Sofort-Start beginnst du in wenigen Sekunden dein <strong>20-Fragen-Quiz</strong>.
+            <p data-i18n="hero_desc" class="text-sm text-slate-600 dark:text-slate-400">
+              Lade eine .PDF- oder .MD-Datei hoch. Dank paralleler Generierung &amp; Sofort-Start beginnst du in wenigen Sekunden dein 20-Fragen-Quiz.
             </p>
           </div>
           <button onclick="loadSampleLesson()"
             class="shrink-0 inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-amber-400 hover:bg-amber-300 active:scale-[0.98] text-slate-950 font-bold text-sm shadow-sm transition">
-            <span>✨</span> Beispiel-Lektion laden
+            <span>✨</span> <span data-i18n="sample_lesson_btn">Beispiel-Lektion laden</span>
           </button>
         </div>
       </div>
@@ -471,11 +471,11 @@
       <!-- Empty State -->
       <div id="quiz-empty-state" class="lb-card rounded-2xl p-10 text-center">
         <div class="text-5xl mb-3">🎯</div>
-        <h2 class="text-xl font-bold">Noch kein Quiz aktiv</h2>
-        <p class="text-sm text-slate-500 dark:text-slate-400 mt-1 max-w-md mx-auto">
+        <h2 data-i18n="quiz_empty_title" class="text-xl font-bold">Noch kein Quiz aktiv</h2>
+        <p data-i18n="quiz_empty_desc" class="text-sm text-slate-500 dark:text-slate-400 mt-1 max-w-md mx-auto">
           Lade zuerst eine PDF- oder Markdown-Lektion (oder nutze die Beispiel-Lektion), um dein 20-Fragen-Quiz zu starten.
         </p>
-        <button onclick="switchTab('lesson')"
+        <button onclick="switchTab('lesson')" data-i18n="quiz_empty_btn"
           class="mt-5 px-6 py-3 rounded-xl bg-primary-gradient text-white font-bold text-sm transition shadow-glow">
           Zur Lektion wechseln
         </button>
@@ -651,12 +651,12 @@
       <div class="lb-card rounded-2xl p-5 sm:p-6 space-y-4">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h2 class="text-xl font-bold">🏆 Bestenliste &amp; Rekordtabelle</h2>
-            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            <h2 data-i18n="leaderboard_title" class="text-xl font-bold">🏆 Bestenliste &amp; Rekordtabelle</h2>
+            <p data-i18n="leaderboard_desc" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               Vergleiche Punktzahlen, Trefferquoten und Antwortzeiten.
             </p>
           </div>
-          <button onclick="requestClearLeaderboard()"
+          <button onclick="requestClearLeaderboard()" data-i18n="leaderboard_clear"
             class="self-start sm:self-auto px-3.5 py-2 rounded-xl text-xs font-bold bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 border border-rose-500/20 transition">
             🗑️ Rekorde löschen
           </button>
@@ -718,7 +718,7 @@
       </div>
 
       <div class="lb-card rounded-2xl p-5 sm:p-6">
-        <h3 class="text-lg font-bold mb-4">🎖️ Abzeichen &amp; Meilensteine</h3>
+        <h3 data-i18n="achievements_title" class="text-lg font-bold mb-4">🎖️ Abzeichen &amp; Meilensteine</h3>
         <div id="achievements-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5"></div>
       </div>
     </section>
@@ -731,25 +731,45 @@
       <button data-tab="lesson" onclick="switchTab('lesson')"
         class="nav-tab-mobile flex flex-col items-center justify-center py-2 rounded-xl text-[11px] font-bold transition">
         <span class="text-lg leading-none mb-1">📚</span>
-        Lektion
+        <span data-i18n="nav_lesson">Lektion</span>
       </button>
       <button data-tab="quiz" onclick="switchTab('quiz')"
         class="nav-tab-mobile flex flex-col items-center justify-center py-2 rounded-xl text-[11px] font-bold transition">
         <span class="text-lg leading-none mb-1">⚡</span>
-        Quiz
+        <span data-i18n="nav_quiz">Quiz</span>
       </button>
       <button data-tab="leaderboard" onclick="switchTab('leaderboard')"
         class="nav-tab-mobile flex flex-col items-center justify-center py-2 rounded-xl text-[11px] font-bold transition">
         <span class="text-lg leading-none mb-1">🏆</span>
-        Rekorde
+        <span data-i18n="nav_leaderboard_short">Rekorde</span>
       </button>
       <button data-tab="achievements" onclick="switchTab('achievements')"
         class="nav-tab-mobile flex flex-col items-center justify-center py-2 rounded-xl text-[11px] font-bold transition">
         <span class="text-lg leading-none mb-1">🎖️</span>
-        Erfolge
+        <span data-i18n="nav_achievements">Erfolge</span>
       </button>
     </div>
   </nav>
+  <!-- Diagnostic Console (Verbose Error & Event Log) -->
+  <div id="diag-console-wrap" class="fixed bottom-16 right-3 z-50 md:bottom-4">
+    <button id="diag-toggle-btn" type="button" onclick="toggleDiagConsole()"
+      class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-slate-900/90 text-white text-[11px] font-mono-num shadow-lg border border-slate-700 hover:bg-slate-800 transition">
+      <span id="diag-lamp" class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+      <span>Diag</span>
+      <span id="diag-count" class="text-slate-400">0</span>
+    </button>
+    <div id="diag-panel"
+      class="hidden mt-2 w-[90vw] max-w-md rounded-2xl bg-slate-950/95 text-slate-100 border border-slate-800 shadow-2xl overflow-hidden">
+      <div class="flex items-center justify-between px-3 py-2 border-b border-slate-800 text-[11px] font-mono-num">
+        <span class="font-bold text-slate-200">Diagnostic Console</span>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="clearDiagLogs()" class="text-slate-400 hover:text-white">Clear</button>
+          <button type="button" onclick="toggleDiagConsole()" class="text-slate-400 hover:text-white">✕</button>
+        </div>
+      </div>
+      <div id="diag-log-list" class="max-h-60 overflow-y-auto p-2.5 space-y-1 text-[10px] font-mono-num leading-relaxed"></div>
+    </div>
+  </div>
 </body>
 
 </html>
