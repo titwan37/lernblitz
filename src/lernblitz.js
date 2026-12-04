@@ -511,7 +511,6 @@ function switchTab(tabName) {
 
     stopSuspenseTicks();
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
-    playAnswerSound(isCorrect);
 
     if (tabName === 'leaderboard') renderLeaderboard();
     if (tabName === 'achievements') renderAchievements();
@@ -688,7 +687,8 @@ function splitLessonIntoChunks(text, numChunks = 4) {
  * Compact prompt: short JSON keys cut output tokens by ~38% = ~38% faster generation.
  */
 function buildCompactPrompt(chunkText, count, focusHint) {
-    const detected = detectContentLanguage(chunkText);
+    const fullText = (typeof state !== 'undefined' && state.lesson && state.lesson.text) ? state.lesson.text : chunkText;
+    const detected = detectContentLanguage(fullText, false);
     return `Create EXACTLY ${count} high-quality, concise multiple-choice questions (${focusHint}) based on the text.
 Language requirement: strictly write all questions, options, and explanations in ${detected.name}.
 Respond ONLY with valid JSON without markdown fences:
@@ -788,7 +788,7 @@ async function fetchOpenRouterBatch(chunkText, count, focusHint, batchIdx, apiKe
                     temperature: 0.25,
                     max_tokens: 1100,
                     messages: [
-                        { role: 'system', content: 'You are a fast quiz generator. Reply ONLY with compact, valid JSON in the language requested by the user.' },
+                        { role: 'system', content: 'You are a fast quiz generator. Reply ONLY with compact, valid JSON. Strictly write all questions, options, and explanations in the exact language of the source text.' },
                         { role: 'user', content: prompt }
                     ]
                 })
@@ -873,7 +873,7 @@ async function fetchOllamaBatch(chunkText, count, focusHint) {
             stream: false,
             format: 'json',
             messages: [
-                { role: 'system', content: 'Reply ONLY with compact, valid JSON in the language requested by the user.' },
+                { role: 'system', content: 'Reply ONLY with compact, valid JSON. Strictly write all questions, options, and explanations in the exact language of the source text.' },
                 { role: 'user', content: buildCompactPrompt(chunkText, count, focusHint) }
             ]
         })
@@ -1331,7 +1331,6 @@ function renderCurrentQuestion() {
     // Stop previous audio when advancing to a new question
     stopSuspenseTicks();
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
-    playAnswerSound(isCorrect);
 
     qz.answeredCurrent = false;
     qz.questionStartTime = Date.now();
@@ -1370,6 +1369,14 @@ function renderCurrentQuestion() {
             : currentLang;
         speakQuestionWithOptions(q, lang);
     });
+
+    if (state.soundEnabled) {
+        const sourceText = (state.lesson && state.lesson.text) ? state.lesson.text : q.question;
+        const lang = (sourceText.length > 80 && typeof detectContentLanguage === 'function')
+            ? detectContentLanguage(sourceText, false).code
+            : currentLang;
+        speakQuestionWithOptions(q, lang);
+    }
 
     const grid = document.getElementById('quiz-options-grid');
     grid.innerHTML = '';
@@ -1578,7 +1585,6 @@ function finishQuiz() {
 
     stopSuspenseTicks();
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
-    playAnswerSound(isCorrect);
 
     const reviewContainer = document.getElementById('review-list-container');
     reviewContainer.classList.add('hidden');
