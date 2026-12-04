@@ -515,6 +515,8 @@ function switchTab(tabName) {
         }`;
     });
 
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+
     if (tabName === 'leaderboard') renderLeaderboard();
     if (tabName === 'achievements') renderAchievements();
 }
@@ -1326,6 +1328,9 @@ function renderCurrentQuestion() {
     const q = qz.questions[qz.currentIndex];
     if (!q) return;
 
+    // Stop previous audio when advancing to a new question
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+
     qz.answeredCurrent = false;
     qz.questionStartTime = Date.now();
 
@@ -1340,6 +1345,27 @@ function renderCurrentQuestion() {
     document.getElementById('quiz-question-text').textContent = q.question;
     document.getElementById('quiz-feedback-box').classList.add('hidden');
     document.getElementById('quiz-next-row').classList.add('hidden');
+
+    // Question header with speaker icon
+    const qTextEl = document.getElementById('quiz-question-text');
+    qTextEl.innerHTML = `
+      <div class="flex items-start justify-between gap-3">
+        <span>${escapeHtml(q.question)}</span>
+        <button id="btn-speak-question" type="button" 
+          title="Frage vorlesen" aria-label="Vorlesen"
+          class="shrink-0 p-2 rounded-xl bg-slate-100/80 dark:bg-slate-800/80 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 text-slate-500 hover:text-indigo-600 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072M18.364 5.636a9 9 0 010 12.728M11 5L6 9H2v6h4l5 4V5z"/>
+          </svg>
+        </button>
+      </div>
+    `;
+
+    document.getElementById('btn-speak-question').addEventListener('click', () => {
+        // Pronounce the question and optionally list options A-D
+        const lang = detectContentLanguage ? detectContentLanguage(q.question).code : 'de';
+        speakText(q.question, lang);
+    });
 
     const grid = document.getElementById('quiz-options-grid');
     grid.innerHTML = '';
@@ -1396,6 +1422,8 @@ function selectAnswer(selectedIdx) {
         pointsEarned,
         explanation: q.explanation
     });
+
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
 
     document.getElementById('quiz-score-val').textContent = qz.score.toLocaleString('de-DE');
     document.getElementById('quiz-streak-val').textContent = qz.streak;
@@ -1542,6 +1570,8 @@ function finishQuiz() {
         badgeBox.classList.add('hidden');
     }
 
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+
     const reviewContainer = document.getElementById('review-list-container');
     reviewContainer.classList.add('hidden');
     document.getElementById('review-chevron').style.transform = 'rotate(0deg)';
@@ -1563,6 +1593,7 @@ function finishQuiz() {
     `).join('');
 
     if (pct >= 65) launchConfetti();
+
 }
 
 function saveCurrentRecord() {
@@ -1851,6 +1882,71 @@ async function loadI18nCatalog() {
 }
 
 /**
+ * Speaks text using the native Web Speech API.
+ * @param {string} text - The question or answer text to pronounce.
+ * @param {string} [langCode] - Target locale: 'de', 'fr', 'en', 'it', 'ja', 'id'.
+ */
+function speakText(text, langCode) {
+    if (!('speechSynthesis' in window)) {
+        showToast('TTS wird von diesem Browser nicht unterstützt.', 'warning');
+        return;
+    }
+
+    // Stop any ongoing speech
+    window.speechSynthesis.cancel();
+
+    if (!text || !text.trim()) return;
+
+    // Detect language if not provided (matches your app's language state or doc detection)
+    const targetLang = langCode || (state && state.currentLanguage) || document.documentElement.lang || 'de';
+
+    const langMap = {
+        'de': 'de-DE',
+        'fr': 'fr-FR',
+        'en': 'en-US',
+        'it': 'it-IT',
+        'ja': 'ja-JP',
+        'id': 'id-ID'
+    };
+
+    const bcp47 = langMap[targetLang] || targetLang;
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = bcp47;
+    utterance.rate = targetLang === 'ja' ? 0.95 : 1.0; // Slightly adjust pace for Asian syllabaries
+    utterance.pitch = 1.0;
+
+    // Pick best matching native voice if available
+    const voices = window.speechSynthesis.getVoices();
+    if (voices && voices.length > 0) {
+        const matchedVoice = voices.find(v => v.lang === bcp47) ||
+                             voices.find(v => v.lang.startsWith(targetLang));
+        if (matchedVoice) {
+            utterance.voice = matchedVoice;
+        }
+    }
+
+    // Visual feedback on the speaker button
+    const btn = document.getElementById('btn-speak-question');
+    if (btn) btn.classList.add('animate-pulse', 'text-indigo-500');
+
+    utterance.onend = () => {
+        if (btn) btn.classList.remove('animate-pulse', 'text-indigo-500');
+    };
+    utterance.onerror = () => {
+        if (btn) btn.classList.remove('animate-pulse', 'text-indigo-500');
+    };
+
+    window.speechSynthesis.speak(utterance);
+}
+
+// Warm up voices on browser load (Chrome / Android quirk)
+if ('speechSynthesis' in window) {
+    window.speechSynthesis.onvoiceschanged = () => {
+        window.speechSynthesis.getVoices();
+    };
+}
+
+/**
  * Detect language of the input document based on script and common stopwords
  */
 function detectContentLanguage(text) {
@@ -2002,7 +2098,12 @@ window.addEventListener('DOMContentLoaded', () => {
         if (document.getElementById('quiz-active-container').classList.contains('hidden')) return;
         if (['1', '2', '3', '4'].includes(e.key) && !state.quiz.answeredCurrent) {
             selectAnswer(parseInt(e.key, 10) - 1);
-        } else if (e.key === 'Enter' && state.quiz.answeredCurrent) {
+        } 
+        else if (e.key.toLowerCase() === 'r' && !state.quiz.answeredCurrent) {
+            const q = state.quiz.questions[state.quiz.currentIndex];
+            if (q) speakText(q.question);   
+        }
+        else if (e.key === 'Enter' && state.quiz.answeredCurrent) {
             e.preventDefault();
             nextQuestion();
         }
