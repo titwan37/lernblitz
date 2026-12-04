@@ -1363,7 +1363,10 @@ function renderCurrentQuestion() {
 
     document.getElementById('btn-speak-question').addEventListener('click', () => {
         // Pronounce the question and optionally list options A-D
-        const lang = detectContentLanguage ? detectContentLanguage(q.question).code : 'de';
+        const sourceText = (state.lesson && state.lesson.text) ? state.lesson.text : q.question;
+        const lang = (sourceText.length > 80 && typeof detectContentLanguage === 'function')
+            ? detectContentLanguage(sourceText).code
+            : currentLang;
         speakText(q.question, lang);
     });
 
