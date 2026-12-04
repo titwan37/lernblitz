@@ -29,8 +29,8 @@ Built to eliminate student generation wait times, **LernBlitz** couples a parall
 ```mermaid
 flowchart TD
     A[Upload .pdf or .md] --> B[Text Normalization & FNV-1a Hash]
-    B --> C{Cache Hit?}
-    C -->|Yes| D[⚡ Launch Quiz Instantly (0 ms)]
+    B --> C{Cache Hit}
+    C -->|Yes| D[Launch Quiz Instantly (0 ms)]
     C -->|No| E[Split Text into 4 Chunks]
     
     E --> F1[Batch 1: 5 Questions]
@@ -38,7 +38,7 @@ flowchart TD
     E --> F3[Batch 3: 5 Questions]
     E --> F4[Batch 4: 5 Questions]
 
-    F1 -.->|Arrives at ~2-4s| G[🚀 Sofort-Start: Launch Question 1]
+    F1 -.->|Arrives at ~2-4s| G[Sofort-Start: Launch Question 1]
     F2 -.->|Background Stream| H[Append & Shuffle Queue]
     F3 -.->|Background Stream| H
     F4 -.->|Background Stream| H
@@ -115,13 +115,7 @@ lernblitz-pwa/
 
 | Provider | Target Models | Concurrency | Latency |
 | --- | --- | --- | --- |
-| **OpenRouter Turbo** | `google/gemma-4-26b-a4b-it:free`<br>
-
-<br>`nvidia/nemotron-3-nano-30b-a3b:free`<br>
-
-<br>`openai/gpt-oss-20b:free`<br>
-
-<br>`nvidia/nemotron-nano-9b-v2:free` | 4 parallel requests (1 per chunk) | ~2.5s – 5.0s |
+| **OpenRouter Turbo** | `openrouter/free` | 4 parallel requests (1 per chunk) | ~2.5s – 5.0s |
 | **DashScope** | `qwen-plus` | 2–4 parallel requests | ~3.0s – 6.0s |
 | **IONOS Ollama** | Self-hosted local instances (`qwen2.5-coder`, `ministral`) | Sequential / 2 parallel | Hardware dependent |
 | **Offline Heuristic** | Deterministic regex extractor (`Term: Definition` & Cloze) | In-browser JS | **0 ms** |
