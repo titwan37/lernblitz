@@ -1046,9 +1046,13 @@ async function generateAndStartQuiz() {
  * Smart offline/local fallback generator (0 ms)
  */
 function generateQuestionsLocally(text) {
+    const detected = detectContentLanguage(text);
+    const isJa = detected.code === 'ja';
+    const isId = detected.code === 'id';
+
     const items = [];
     const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-    let currentTopic = 'Lektion';
+    let currentTopic = isJa ? 'レッスン' : (isId ? 'Materi' : 'Lektion');
 
     const definitions = [];
     for (const line of lines) {
@@ -1057,7 +1061,8 @@ function generateQuestionsLocally(text) {
             continue;
         }
         const cleanLine = line.replace(/^[-*•]\s+/, '');
-        const colonMatch = cleanLine.match(/^\*{0,2}([^:*]{2,65})\*{0,2}\s*:\s*(.{18,})$/);
+        // Match both standard Latin colon ":" and Japanese full-width colon "："
+        const colonMatch = cleanLine.match(/^\*{0,2}([^:*：]{2,65})\*{0,2}\s*[:：]\s*(.{10,})$/);
         if (colonMatch) {
             definitions.push({
                 term: colonMatch[1].replace(/\*\*/g, '').trim(),
@@ -1070,84 +1075,97 @@ function generateQuestionsLocally(text) {
     const allDefs = definitions.map(d => d.def);
     const allTerms = definitions.map(d => d.term);
 
+    // Build Term <-> Definition pairs
     definitions.forEach((entry, idx) => {
         const distractors = shuffleArray(allDefs.filter((_, i) => i !== idx)).slice(0, 3);
-        while (distractors.length < 3) distractors.push('Ein nicht in dieser Lektion definierter Fachbegriff.');
+        const placeholder = isJa ? 'テキストで定義されていない用語' : (isId ? 'Konsep lain yang tidak tercantum' : 'Nicht definierter Begriff');
+        while (distractors.length < 3) distractors.push(placeholder);
+
+        // Question A: Term -> Definition
+        let qTextA = `Was beschreibt den Begriff „${entry.term}“ am besten?`;
+        if (isJa) qTextA = `「${entry.term}」の説明として最も適切なものはどれですか？`;
+        else if (isId) qTextA = `Apa penjelasan yang paling tepat untuk istilah "${entry.term}"?`;
+
         items.push({
-            question: `Was beschreibt der Begriff „${entry.term}“ am treffendsten?`,
+            question: qTextA,
             options: [entry.def, ...distractors],
             correctIndex: 0,
             explanation: `${entry.term}: ${entry.def}`,
             topic: entry.topic
         });
 
+        // Question B: Definition -> Term
         if (definitions.length >= 4) {
             const termDistractors = shuffleArray(allTerms.filter((_, i) => i !== idx)).slice(0, 3);
+            let qTextB = `Welcher Begriff passt zu folgender Beschreibung: „${entry.def}“?`;
+            if (isJa) qTextB = `次の説明に当てはまる用語はどれですか：「${entry.def}」`;
+            else if (isId) qTextB = `Istilah manakah yang sesuai dengan deskripsi berikut: "${entry.def}"?`;
+
             items.push({
-                question: `Welcher Begriff passt zu folgender Beschreibung: „${entry.def}“?`,
+                question: qTextB,
                 options: [entry.term, ...termDistractors],
                 correctIndex: 0,
-                explanation: `Gesucht war „${entry.term}“.`,
+                explanation: isJa ? `正解は「${entry.term}」です。` : `Jawaban yang benar adalah "${entry.term}".`,
                 topic: entry.topic
             });
         }
     });
 
+// Cloze deletion: support Latin sentence ends (. ! ?) and CJK (。)
+    const sentenceDelim = isJa ? /(?<=[。！？])\s*/ : /(?<=[.!?])\s+/;
     const sentences = text
         .replace(/^#{1,6}\s+.*$/gm, '')
-        .split(/(?<=[.!?])\s+/)
-        .map(s => s.replace(/\s+/g, ' ').trim())
-        .filter(s => s.length >= 45 && s.length <= 240);
+        .split(sentenceDelim)
+        .map(s => s.trim())
+        .filter(s => s.length >= 30 && s.length <= 220);
 
-    const keywordPool = new Set(allTerms);
-    sentences.forEach(s => {
-        const matches = s.match(/\*\*([^*]{3,40})\*\*/g);
-        if (matches) matches.forEach(m => keywordPool.add(m.replace(/\*\*/g, '').trim()));
-    });
-    (text.match(/\b[A-ZÄÖÜ][a-zäöüßA-ZÄÖÜ-]{4,}\b/g) || []).forEach(w => keywordPool.add(w));
-    const poolArr = Array.from(keywordPool);
+    const boldRegex = isJa ? /[\*「『【]([^\*」』】]{2,20})[\*」』】]/ : /\*\*([^*]{3,40})\*\*/;
 
     for (const s of sentences) {
         if (items.length >= 24) break;
-        const boldMatch = s.match(/\*\*([^*]{3,40})\*\*/);
-        let target = boldMatch ? boldMatch[1].trim() : null;
-        if (!target) {
-            const candidates = s.match(/\b[A-ZÄÖÜ][a-zäöüßA-ZÄÖÜ-]{5,}\b/g);
-            if (candidates?.length) target = candidates[Math.floor(candidates.length / 2)];
+        const match = s.match(boldRegex);
+        if (!match) continue;
+        const target = match[1].trim();
+        const blanked = s.replace(match[0], '【 ____ 】');
+        if (blanked === s) continue;
+
+        const termPool = allTerms.filter(t => t !== target);
+        const distractors = shuffleArray(termPool).slice(0, 3);
+        while (distractors.length < 3) {
+            distractors.push(isJa ? `選択肢 ${distractors.length + 1}` : `Pilihan ${distractors.length + 1}`);
         }
-        if (!target) continue;
-        const cleanSentence = s.replace(/\*\*/g, '');
-        const blanked = cleanSentence.replace(target, '________');
-        if (blanked === cleanSentence) continue;
-        const distractors = shuffleArray(poolArr.filter(w => w.toLowerCase() !== target.toLowerCase())).slice(0, 3);
-        while (distractors.length < 3) distractors.push(`Konzept ${distractors.length + 1}`);
+
+        let clozeQ = `Ergänze die Lücke: „${blanked}“`;
+        if (isJa) clozeQ = `空欄に入る適切な言葉を選んでください：「${blanked}」`;
+        else if (isId) clozeQ = `Lengkapi bagian yang kosong: "${blanked}"`;
+
         items.push({
-            question: `Ergänze die Lücke aus der Lektion: „${blanked}“`,
+            question: clozeQ,
             options: [target, ...distractors],
             correctIndex: 0,
-            explanation: cleanSentence,
-            topic: 'Textverständnis'
+            explanation: s,
+            topic: isJa ? '文脈理解' : 'Pemahaman Teks'
         });
     }
 
+    // Top up to 20
     const result = shuffleArray(items).slice(0, 20);
-    let padIdx = 1;
     while (result.length < 20) {
         const base = result[result.length % Math.max(1, result.length)];
         if (base) {
-            result.push({ ...base, question: `(Wiederholung #${padIdx++}) ${base.question}` });
+            result.push({ ...base, question: `(${isJa ? '復習' : 'Review'} #${result.length + 1}) ${base.question}` });
         } else {
             result.push({
-                question: `Lernfrage #${result.length + 1}: Welche Aussage trifft auf deine geladene Lektion zu?`,
+                question: isJa ? '読み込んだレッスンに関する質問' : 'Pertanyaan tentang materi pelajaran',
                 options: [
-                    'Sie enthält strukturierte Kernkonzepte zum schnellen Wiederholen.',
-                    'Sie enthält ausschließlich leere Seiten.',
-                    'Sie kann nicht als Quiz gelernt werden.',
-                    'Sie besteht nur aus zufälligen Zahlen.'
+                    isJa ? '内容を能動的に思い出すことで学習効果が高まります。' : 'Mengingat secara aktif memperkuat retensi belajar.',
+                    isJa ? 'このテキストには内容がありません。' : 'Materi ini tidak memiliki konten.',
+                    isJa ? 'クイズとして学習できません。' : 'Materi tidak dapat dipelajari.',
+                    isJa ? 'ランダムな数字のみです。' : 'Hanya berisi angka acak.'
                 ],
                 correctIndex: 0,
-                explanation: 'Aktives Abrufen festigt Lerninhalte besonders effektiv.',
-                topic: 'Lernmethode'
+                explanation: isJa ? 'アクティブリコール（想起訓練）は非常に効果的な学習手法です。' : 'Active recall adalah metode belajar yang terbukti efektif.',
+                topic: isJa ? '学習法' : 'Metode Belajar'
             });
         }
     }
@@ -1820,13 +1838,59 @@ async function loadI18nCatalog() {
     }
 }
 
+/**
+ * Detect language of the input document based on script and common stopwords
+ */
+function detectContentLanguage(text) {
+    // Japanese: Hiragana, Katakana, CJK Unified Ideographs
+    if (/[\u3040-\u309f\u30a0-\u30ff]/.test(text)) {
+        return { code: 'ja', name: 'Japanese (日本語)' };
+    }
+    
+    const lower = text.toLowerCase();
+    // Indonesian high-frequency stopwords
+    const idTokens = (lower.match(/\b(yang|dan|di|ke|dari|adalah|untuk|pada|ini|itu|dengan|sebagai)\b/g) || []).length;
+    // German stopwords
+    const deTokens = (lower.match(/\b(der|die|das|und|in|den|von|zu|mit|ist|im|für)\b/g) || []).length;
+    // French stopwords
+    const frTokens = (lower.match(/\b(le|la|les|des|un|une|et|dans|par|pour|est|que)\b/g) || []).length;
+
+    if (idTokens > 10 && idTokens > deTokens && idTokens > frTokens) {
+        return { code: 'id', name: 'Indonesian (Bahasa Indonesia)' };
+    }
+    if (deTokens > 10 && deTokens > frTokens) {
+        return { code: 'de', name: 'German (Deutsch)' };
+    }
+    if (frTokens > 10) {
+        return { code: 'fr', name: 'French (Français)' };
+    }
+    return { code: 'en', name: 'English' };
+}
+
+function buildCompactPrompt(chunkText, count, focusHint) {
+    const detected = detectContentLanguage(chunkText);
+    return `Create EXACTLY ${count} high-quality, concise multiple-choice questions (${focusHint}) based on the text.
+Language requirement: strictly write questions, options, and explanations in ${detected.name}.
+Respond ONLY with valid JSON without markdown fences:
+{"q":[{"q":"Question text","o":["A","B","C","D"],"c":0,"e":"1 concise sentence explanation","t":"Topic"}]}
+Rules:
+- "o" must have exactly 4 plausible options.
+- "c" is an integer (0-3) pointing to the correct option.
+- No duplicate questions. Ensure clarity and correct grammar.
+
+Text:
+"""
+${chunkText}
+"""`;
+}
+
 function detectLanguage() {
     const saved = localStorage.getItem('lernblitz_lang');
-    if (saved && ['de', 'fr', 'en', 'it'].includes(saved)) return saved;
+    if (saved && ['de', 'fr', 'en', 'it', 'ja', 'id'].includes(saved)) return saved;
     const langs = navigator.languages || [navigator.language || 'de'];
     for (const l of langs) {
         const base = String(l).toLowerCase().split(/[-_]/)[0];
-        if (['de', 'fr', 'en', 'it'].includes(base)) return base;
+        if (['de', 'fr', 'en', 'it', 'ja', 'id'].includes(base)) return base;
     }
     return 'de';
 }

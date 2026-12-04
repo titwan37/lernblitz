@@ -45,19 +45,25 @@
 body {
   background-color: hsl(var(--background));
   color: hsl(var(--foreground));
-  font-family: 'Google Sans', 'Inter', system-ui, -apple-system, sans-serif;
+  font-family: 'Google Sans', 'Noto Sans JP', 'Inter', system-ui, -apple-system, sans-serif;
   -webkit-tap-highlight-color: transparent;
   overflow-x: hidden;
 }
 
 h1, h2, h3, .font-display {
-  font-family: 'Space Grotesk', system-ui, sans-serif;
-  letter-spacing: -0.02em;
+font-family: 'Space Grotesk', 'Noto Sans JP', system-ui, sans-serif;
+  letter-spacing: -0.015em;
 }
 
 .font-mono-num {
   font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
   font-variant-numeric: tabular-nums;
+}
+
+/* Adjust line-height and word-break for CJK text */
+:lang(ja) {
+  word-break: break-word;
+  line-break: strict;
 }
 
 /* Signature Surface Cards */
