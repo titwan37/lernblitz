@@ -1892,13 +1892,15 @@ function speakText(text, langCode) {
         return;
     }
 
-    // Stop any ongoing speech
-    window.speechSynthesis.cancel();
+    const wasSpeaking = window.speechSynthesis.speaking || window.speechSynthesis.pending;
+    if (wasSpeaking) {
+        window.speechSynthesis.cancel();
+    }
 
     if (!text || !text.trim()) return;
 
     // Detect language if not provided (matches your app's language state or doc detection)
-    const targetLang = langCode || (state && state.currentLanguage) || document.documentElement.lang || 'de';
+    const targetLang = langCode || currentLang || document.documentElement.lang || 'de';
 
     const langMap = {
         'de': 'de-DE',
@@ -1936,7 +1938,19 @@ function speakText(text, langCode) {
         if (btn) btn.classList.remove('animate-pulse', 'text-indigo-500');
     };
 
-    window.speechSynthesis.speak(utterance);
+    const doSpeak = () => {
+        try {
+            window.speechSynthesis.resume();
+            window.speechSynthesis.speak(utterance);
+        } catch (err) {
+            if (btn) btn.classList.remove('animate-pulse', 'text-indigo-500');
+        }
+    };
+    if (wasSpeaking) {
+        setTimeout(doSpeak, 50);
+    } else {
+        doSpeak();
+    }
 }
 
 // Warm up voices on browser load (Chrome / Android quirk)
