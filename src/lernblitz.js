@@ -25,22 +25,33 @@ const OPENROUTER_FAST_MODELS = [
 const DEFAULT_OPENROUTER_KEY = (typeof window !== 'undefined' && window.__LERNBLITZ_ENV__ && window.__LERNBLITZ_ENV__.OPENROUTER_API_KEY) || '';
 const DEFAULT_DASHSCOPE_KEY = (typeof window !== 'undefined' && window.__LERNBLITZ_ENV__ && window.__LERNBLITZ_ENV__.DASHSCOPE_API_KEY) || '';
 
+let currentLang = 'de';
+
+function t(key, params = {}) {
+    const dict = (typeof I18N !== 'undefined' && I18N && (I18N[currentLang] || I18N.de)) || {};
+    let str = dict[key] || (typeof I18N !== 'undefined' && I18N && I18N.de && I18N.de[key]) || key;
+    for (const [k, v] of Object.entries(params)) {
+        str = str.replace(new RegExp(`\\{${k}\\}`, 'g'), String(v));
+    }
+    return str;
+}
+
 const LEVELS = [
-    { name: 'Anfänger', minXp: 0 },
-    { name: 'Lernender', minXp: 500 },
-    { name: 'Kenner', minXp: 1500 },
-    { name: 'Experte', minXp: 3500 },
-    { name: 'Meister', minXp: 7000 },
-    { name: 'Legende', minXp: 12000 }
+    { key: 'level_1', name: 'Anfänger', minXp: 0 },
+    { key: 'level_2', name: 'Lernender', minXp: 500 },
+    { key: 'level_3', name: 'Kenner', minXp: 1500 },
+    { key: 'level_4', name: 'Experte', minXp: 3500 },
+    { key: 'level_5', name: 'Meister', minXp: 7000 },
+    { key: 'level_6', name: 'Legende', minXp: 12000 }
 ];
 
 const BADGE_DEFS = [
-    { id: 'first_finish', icon: '🎯', title: 'Erster Abschluss', desc: 'Schließe dein erstes 20-Fragen-Quiz ab.' },
-    { id: 'blitz_answer', icon: '⚡', title: 'Blitzantwort', desc: 'Beantworte eine Frage in unter 3 Sekunden richtig.' },
-    { id: 'streak_5', icon: '🔥', title: '5er-Serie', desc: 'Erreiche 5 richtige Antworten in Folge.' },
-    { id: 'streak_10', icon: '💥', title: '10er-Serie', desc: 'Erreiche 10 richtige Antworten in Folge.' },
-    { id: 'perfect_20', icon: '👑', title: 'Perfekte 20/20', desc: 'Beantworte alle 20 Fragen fehlerfrei.' },
-    { id: 'knowledge_hunter', icon: '🦉', title: 'Wissensjäger', desc: 'Sammle insgesamt 50 richtige Antworten.' }
+    { id: 'first_finish', icon: '🎯', titleKey: 'badge_first_finish_title', descKey: 'badge_first_finish_desc', title: 'Erster Abschluss', desc: 'Schließe dein erstes 20-Fragen-Quiz ab.' },
+    { id: 'blitz_answer', icon: '⚡', titleKey: 'badge_blitz_answer_title', descKey: 'badge_blitz_answer_desc', title: 'Blitzantwort', desc: 'Beantworte eine Frage in unter 3 Sekunden richtig.' },
+    { id: 'streak_5', icon: '🔥', titleKey: 'badge_streak_5_title', descKey: 'badge_streak_5_desc', title: '5er-Serie', desc: 'Erreiche 5 richtige Antworten in Folge.' },
+    { id: 'streak_10', icon: '💥', titleKey: 'badge_streak_10_title', descKey: 'badge_streak_10_desc', title: '10er-Serie', desc: 'Erreiche 10 richtige Antworten in Folge.' },
+    { id: 'perfect_20', icon: '👑', titleKey: 'badge_perfect_20_title', descKey: 'badge_perfect_20_desc', title: 'Perfekte 20/20', desc: 'Beantworte alle 20 Fragen fehlerfrei.' },
+    { id: 'knowledge_hunter', icon: '🦉', titleKey: 'badge_knowledge_hunter_title', descKey: 'badge_knowledge_hunter_desc', title: 'Wissensjäger', desc: 'Sammle insgesamt 50 richtige Antworten.' }
 ];
 
 let state = {
@@ -207,7 +218,7 @@ function saveCachedQuiz(lessonHash, questions) {
 function clearQuizCache() {
     try { localStorage.removeItem(STORAGE_KEYS.QUIZ_CACHE); } catch (e) { }
     document.getElementById('cache-banner')?.classList.add('hidden');
-    showToast('Quiz-Cache geleert.', 'info');
+    showToast(t('toast_cache_cleared'), 'info');
 }
 
 function loadProfile() {
@@ -280,7 +291,7 @@ function toggleSound() {
     state.soundEnabled = !state.soundEnabled;
     applySoundIcon();
     saveSettings();
-    showToast(state.soundEnabled ? 'Soundeffekte aktiviert' : 'Soundeffekte stummgeschaltet', 'info');
+    showToast(state.soundEnabled ? t('toast_sound_on') : t('toast_sound_off'), 'info');
 }
 
 function applySoundIcon() {
@@ -320,7 +331,7 @@ function saveSettingsFromModal() {
     else localStorage.removeItem(STORAGE_KEYS.DASHSCOPE_KEY);
     saveSettings();
     closeSettingsModal();
-    showToast('KI-Turbo Einstellungen gespeichert!', 'success');
+    showToast(t('toast_settings_saved'), 'success');
 }
 
 async function testLlmEndpoints() {
@@ -549,7 +560,7 @@ Eine **Progressive Web App (PWA)** ist eine Webanwendung, die sich wie eine nati
 
 function loadSampleLesson() {
     setLoadedLesson('Schnellkurs_KI_und_Architektur.md', SAMPLE_LESSON_MD, true);
-    showToast('Beispiel-Lektion geladen!', 'success');
+    showToast(t('toast_sample_loaded'), 'success');
 }
 
 async function handleFile(file) {
@@ -558,7 +569,7 @@ async function handleFile(file) {
     const spinner = document.getElementById('upload-spinner');
 
     if (!lower.endsWith('.pdf') && !lower.endsWith('.md') && !lower.endsWith('.markdown')) {
-        showToast('Bitte nur .PDF- oder .MD-Dateien hochladen.', 'error');
+        showToast(t('toast_invalid_file'), 'error');
         return;
     }
 
@@ -569,7 +580,7 @@ async function handleFile(file) {
             : await readMarkdownFile(file)).trim();
 
         if (extractedText.length < 40) {
-            showToast('Die Datei enthält zu wenig lesbaren Text.', 'warning');
+            showToast(t('toast_too_short'), 'warning');
             return;
         }
         setLoadedLesson(name, extractedText, false);
@@ -634,7 +645,7 @@ function startFromCachedQuiz() {
     state.baseQuestions = cached.slice(0, targetCount);
     state.generationInFlight = false;
     startQuizSession(targetCount);
-    showToast('⚡ Aus dem Cache in 0 ms gestartet!', 'success');
+    showToast(t('toast_cache_started'), 'success');
 }
 
 function persistPlayerNameInput() {
@@ -889,7 +900,7 @@ function updateBatchPill(idx, status) {
 
 async function generateAndStartQuiz() {
     if (!state.lesson) {
-        showToast('Bitte lade zuerst eine Lektion.', 'warning');
+        showToast(t('toast_no_lesson'), 'warning');
         return;
     }
 
@@ -907,7 +918,7 @@ async function generateAndStartQuiz() {
         state.baseQuestions = generateQuestionsLocally(state.lesson.text).slice(0, targetCount);
         state.generationInFlight = false;
         startQuizSession(targetCount);
-        showToast(`⚡ Lokales ${targetCount}-Fragen-Quiz sofort gestartet!`, 'info');
+        showToast(t('toast_local_started', { count: targetCount }), 'info');
         return;
     }
 
@@ -915,7 +926,7 @@ async function generateAndStartQuiz() {
     const dashScopeKey = localStorage.getItem(STORAGE_KEYS.DASHSCOPE_KEY) || DEFAULT_DASHSCOPE_KEY;
 
     if (state.provider === 'openrouter' && !openRouterKey) {
-        showToast('Bitte OpenRouter API-Key in den Turbo-Einstellungen hinterlegen!', 'warning');
+        showToast(t('toast_no_api_key'), 'warning');
         openSettingsModal();
         return;
     }
@@ -957,7 +968,7 @@ async function generateAndStartQuiz() {
             quizLaunched = true;
             startQuizSession(targetCount);
             updateQuizLoadingPill();
-            showToast(`⚡ Sofort-Start nach ${elapsed} s! Rest lädt im Hintergrund …`, 'success');
+            showToast(t('toast_instant_started', { sec: elapsed }), 'success');
         } else if (quizLaunched) {
             appendQuestionsToActiveQuiz(fresh);
         }
@@ -1032,7 +1043,7 @@ async function generateAndStartQuiz() {
 
     if (!quizLaunched) {
         startQuizSession(targetCount);
-        showToast(`⚡ Alle ${targetCount} Fragen in ${totalElapsed} s generiert!`, 'success');
+        showToast(t('toast_all_generated', { count: targetCount, sec: totalElapsed }), 'success');
     } else {
         updateQuizLoadingPill();
         if (state.waitingForNextBatch) {
@@ -1278,7 +1289,7 @@ function replayQuizShuffled() {
     document.getElementById('toggle-shuffle-questions').checked = true;
     document.getElementById('toggle-shuffle-answers').checked = true;
     startQuizSession(20);
-    showToast('Quiz neu gemischt – viel Erfolg!', 'info');
+    showToast(t('toast_reshuffled'), 'info');
 }
 
 function startLiveTimer() {
@@ -1409,12 +1420,12 @@ function selectAnswer(selectedIdx) {
     fbBox.classList.remove('hidden');
     if (isCorrect) {
         fbBox.className = 'rounded-2xl p-4 border animate-pop bg-emerald-500/10 border-emerald-500/30 text-emerald-900 dark:text-emerald-100';
-        fbTitle.textContent = `✓ Richtig! (${elapsedSec.toFixed(1)} s)`;
+        fbTitle.textContent = t('feedback_correct', { sec: elapsedSec.toFixed(1) });
         fbDelta.className = 'shrink-0 font-mono-num text-xs font-bold px-2.5 py-1 rounded-lg bg-emerald-600 text-white';
         fbDelta.textContent = `+${pointsEarned} Pkt`;
     } else {
         fbBox.className = 'rounded-2xl p-4 border animate-pop bg-rose-500/10 border-rose-500/30 text-rose-900 dark:text-rose-100';
-        fbTitle.textContent = `✕ Leider falsch (${elapsedSec.toFixed(1)} s)`;
+        fbTitle.textContent = t('feedback_wrong', { sec: elapsedSec.toFixed(1) });
         fbDelta.className = 'shrink-0 font-mono-num text-xs font-bold px-2.5 py-1 rounded-lg bg-rose-600 text-white';
         fbDelta.textContent = `Serie zurückgesetzt`;
     }
@@ -1501,20 +1512,21 @@ function finishQuiz() {
     document.getElementById('quiz-summary-container').classList.remove('hidden');
 
     let emoji = '💪';
-    let headline = 'Weiter so – Übung macht den Meister!';
-    if (pct >= 90) { emoji = '🏆'; headline = 'Herausragend! Absolutes Meister-Niveau!'; }
-    else if (pct >= 70) { emoji = '🎉'; headline = 'Stark gemacht! Das Wissen sitzt!'; }
-    else if (pct >= 50) { emoji = '👍'; headline = 'Gute Basis – noch eine Runde!'; }
+    let headline = t('summary_headline_low');
+    if (pct >= 90) { emoji = '🏆'; headline = t('summary_headline_90'); }
+    else if (pct >= 70) { emoji = '🎉'; headline = t('summary_headline_70'); }
+    else if (pct >= 50) { emoji = '👍'; headline = t('summary_headline_50'); }
 
     document.getElementById('summary-emoji').textContent = emoji;
     document.getElementById('summary-headline').textContent = headline;
     document.getElementById('summary-lesson-title').textContent = record.lesson;
-    document.getElementById('summary-score').textContent = qz.score.toLocaleString('de-DE');
+    document.getElementById('summary-score').textContent = qz.score.toLocaleString();
     document.getElementById('summary-accuracy').textContent = `${qz.correctCount} / ${totalQ} (${pct}%)`;
     document.getElementById('summary-total-time').textContent = formatTime(totalTimeSec);
     document.getElementById('summary-avg-time').textContent = `${avgTimeSec.toFixed(1)} s`;
     document.getElementById('summary-max-streak').textContent = qz.maxStreak;
-    document.getElementById('summary-xp-earned').textContent = xpEarned;
+    const xpBadge = document.getElementById('summary-xp-earned-badge');
+    if (xpBadge) xpBadge.textContent = t('summary_xp_earned', { xp: xpEarned });
     document.getElementById('summary-player-name').value = profile.playerName;
 
     const badgeBox = document.getElementById('summary-new-badges');
@@ -1523,7 +1535,7 @@ function finishQuiz() {
         badgeBox.classList.remove('hidden');
         badgeList.innerHTML = newlyUnlocked.map(b => `
           <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-amber-400/50 text-xs font-bold">
-            <span>${b.icon}</span> ${b.title}
+            <span>${b.icon}</span> ${t(b.titleKey)}
           </span>
         `).join('');
     } else {
@@ -1541,11 +1553,11 @@ function finishQuiz() {
     reviewContainer.innerHTML = qz.answers.map((a, idx) => `
       <div class="p-4 sm:p-5 ${a.isCorrect ? '' : 'bg-rose-500/5'}">
         <span class="font-mono-num text-xs font-bold ${a.isCorrect ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}">
-          Frage ${idx + 1} • ${a.isCorrect ? 'Richtig' : 'Falsch'} (${a.timeSec} s)
+          ${a.isCorrect ? t('review_q_correct', { num: idx + 1, sec: a.timeSec }) : t('review_q_wrong', { num: idx + 1, sec: a.timeSec })}
         </span>
         <p class="text-sm font-bold mt-1">${escapeHtml(a.question)}</p>
         ${!a.isCorrect ? `<p class="text-xs text-rose-600 dark:text-rose-400 mt-1.5"><strong>Deine Antwort:</strong> ${escapeHtml(a.options[a.selectedIndex])}</p>` : ''}
-        <p class="text-xs text-emerald-700 dark:text-emerald-400 mt-1"><strong>Richtige Antwort:</strong> ${escapeHtml(a.options[a.correctIndex])}</p>
+        <p class="text-xs text-emerald-700 dark:text-emerald-400 mt-1"><strong>${t('review_correct_answer')}</strong> ${escapeHtml(a.options[a.correctIndex])}</p>
         <p class="text-xs text-slate-600 dark:text-slate-400 mt-1.5 bg-slate-100/80 dark:bg-slate-800/60 p-2.5 rounded-lg">${escapeHtml(a.explanation)}</p>
       </div>
     `).join('');
@@ -1556,7 +1568,7 @@ function finishQuiz() {
 function saveCurrentRecord() {
     const newName = document.getElementById('summary-player-name').value.trim();
     if (!newName) {
-        showToast('Bitte gib einen Spielernamen ein.', 'warning');
+        showToast(t('toast_enter_name'), 'warning');
         return;
     }
     const profile = loadProfile();
@@ -1572,7 +1584,7 @@ function saveCurrentRecord() {
             saveLeaderboard(lb);
         }
     }
-    showToast('Bestenliste aktualisiert!', 'success');
+    showToast(t('toast_leaderboard_updated'), 'success');
 }
 
 function toggleReviewList() {
@@ -1703,7 +1715,7 @@ function requestClearLeaderboard() {
         () => {
             saveLeaderboard([]);
             renderLeaderboard();
-            showToast('Bestenliste zurückgesetzt.', 'info');
+            showToast(t('toast_leaderboard_cleared'), 'info');
         }
     );
 }
@@ -1720,19 +1732,19 @@ function getLevelInfo(xp) {
 function renderHeaderProfile() {
     const profile = loadProfile();
     const { current } = getLevelInfo(profile.xp);
-    document.getElementById('header-level-name').textContent = current.name;
-    document.getElementById('header-xp').textContent = `${profile.xp.toLocaleString('de-DE')} XP`;
+    document.getElementById('header-level-name').textContent = t(current.key || current.name);
+    document.getElementById('header-xp').textContent = `${profile.xp.toLocaleString()} XP`;
 }
 
 function renderAchievements() {
     const profile = loadProfile();
     const { current, next, progressPct } = getLevelInfo(profile.xp);
 
-    document.getElementById('ach-level-title').textContent = current.name;
-    document.getElementById('ach-total-xp').textContent = `${profile.xp.toLocaleString('de-DE')} XP`;
+    document.getElementById('ach-level-title').textContent = t(current.key || current.name);
+    document.getElementById('ach-total-xp').textContent = `${profile.xp.toLocaleString()} XP`;
     document.getElementById('ach-next-level-hint').textContent = next
-        ? `Noch ${(next.minXp - profile.xp).toLocaleString('de-DE')} XP bis ${next.name}`
-        : 'Höchster Rang erreicht!';
+        ? t('ach_next_level', { xp: (next.minXp - profile.xp).toLocaleString(), next: t(next.key || next.name) })
+        : t('ach_max_level');
     document.getElementById('ach-xp-bar').style.width = `${progressPct}%`;
     document.getElementById('stat-quizzes-played').textContent = profile.quizzesPlayed;
     document.getElementById('stat-total-correct').textContent = profile.totalCorrect;
@@ -1752,10 +1764,10 @@ function renderAchievements() {
               </div>
               <div>
                 <div class="flex items-center gap-1.5 flex-wrap">
-                  <h4 class="font-bold text-sm">${b.title}</h4>
-                  ${unlocked ? '<span class="text-[10px] font-mono-num font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-700 dark:text-emerald-300">Aktiv</span>' : ''}
+                  <h4 class="font-bold text-sm">${t(b.titleKey)}</h4>
+                  ${unlocked ? `<span class="text-[10px] font-mono-num font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-700 dark:text-emerald-300">${t('badge_unlocked')}</span>` : ''}
                 </div>
-                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">${b.desc}</p>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">${t(b.descKey)}</p>
               </div>
             </div>
           </div>`;
@@ -1867,23 +1879,6 @@ function detectContentLanguage(text) {
     return { code: 'en', name: 'English' };
 }
 
-function buildCompactPrompt(chunkText, count, focusHint) {
-    const detected = detectContentLanguage(chunkText);
-    return `Create EXACTLY ${count} high-quality, concise multiple-choice questions (${focusHint}) based on the text.
-Language requirement: strictly write questions, options, and explanations in ${detected.name}.
-Respond ONLY with valid JSON without markdown fences:
-{"q":[{"q":"Question text","o":["A","B","C","D"],"c":0,"e":"1 concise sentence explanation","t":"Topic"}]}
-Rules:
-- "o" must have exactly 4 plausible options.
-- "c" is an integer (0-3) pointing to the correct option.
-- No duplicate questions. Ensure clarity and correct grammar.
-
-Text:
-"""
-${chunkText}
-"""`;
-}
-
 function detectLanguage() {
     const saved = localStorage.getItem('lernblitz_lang');
     if (saved && ['de', 'fr', 'en', 'it', 'ja', 'id'].includes(saved)) return saved;
@@ -1899,7 +1894,8 @@ async function setLanguage(lang) {
     if (!I18N || !I18N[lang]) {
         await loadI18nCatalog();
     }
-    const code = ['de', 'fr', 'en', 'it'].includes(lang) ? lang : 'de';
+    const code = ['de', 'fr', 'en', 'it', 'ja', 'id'].includes(lang) ? lang : 'de';
+    currentLang = code;
     localStorage.setItem('lernblitz_lang', code);
     document.documentElement.lang = code;
     const sel = document.getElementById('lang-select');
@@ -1917,6 +1913,20 @@ async function setLanguage(lang) {
             updated++;
         }
     });
+    document.querySelectorAll('[data-i18n-attr]').forEach((el) => {
+        const spec = el.getAttribute('data-i18n-attr') || '';
+        spec.split(',').forEach((pair) => {
+            const [attr, key] = pair.split(':').map((s) => s.trim());
+            if (attr && key && dict[key]) {
+                el.setAttribute(attr, dict[key]);
+                updated++;
+            }
+        });
+    });
+    setQuizLength(state.quizLength);
+    renderHeaderProfile();
+    renderAchievements();
+    renderLeaderboard();
     diagLog('INFO', `Language switched to '${code}'`, `${updated} elements updated`);
 }
 
@@ -1928,6 +1938,10 @@ function setQuizLength(val) {
     const badge = document.getElementById('quiz-length-value');
     if (slider) slider.value = String(n);
     if (badge) badge.textContent = String(n);
+    const genLabel = document.getElementById('btn-generate-label');
+    if (genLabel) genLabel.textContent = t('btn_generate_quiz', { count: n });
+    const cacheTitle = document.getElementById('cache-banner-title');
+    if (cacheTitle) cacheTitle.textContent = t('cache_banner_title', { count: n });
 }
 
 window.addEventListener('DOMContentLoaded', () => {
