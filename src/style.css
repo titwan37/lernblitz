@@ -176,3 +176,54 @@ h1, h2, h3, .font-display {
   background: hsl(var(--muted-foreground) / 0.3);
   border-radius: 9999px;
 }
+
+/* =========================================================================
+   Mobile Typography & Spacing (Student Concentration Mode, < 640px)
+   ========================================================================= */
+@media (max-width: 640px) {
+  body {
+    font-size: 15px;
+    line-height: 1.55;
+  }
+
+  main {
+    padding-left: 0.75rem !important;
+    padding-right: 0.75rem !important;
+    padding-top: 0.875rem !important;
+    padding-bottom: 1.25rem !important;
+  }
+
+  .tab-view.space-y-6 {
+    row-gap: 0.875rem;
+  }
+
+  .tab-view.space-y-6 > :not([hidden]) ~ :not([hidden]) {
+    margin-top: 0.875rem;
+  }
+
+  .lb-card {
+    padding: 1rem !important;
+    border-radius: 1rem;
+  }
+
+  h1, h2, h3, .font-display {
+    font-weight: 600;
+    letter-spacing: -0.015em;
+  }
+
+  .lb-card .font-bold {
+    font-weight: 600;
+  }
+
+  #quiz-question-text {
+    font-size: 1.0625rem;
+    line-height: 1.5;
+    font-weight: 600;
+  }
+
+  .quiz-opt-btn {
+    font-size: 0.9375rem;
+    line-height: 1.45;
+    padding: 0.75rem 0.9rem;
+  }
+}

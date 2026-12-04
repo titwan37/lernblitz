@@ -171,83 +171,8 @@
 
   <!-- Sticky Frosted Two-Layer Header -->
   <header class="sticky top-1 z-40 bg-white/85 dark:bg-[#060913]/90 backdrop-blur-xl border-b">
-    <!-- Layer 1: Compact System & Utility Bar -->
-    <div class="border-b border-slate-200/60 dark:border-slate-800/70 bg-slate-50/70 dark:bg-[#04070f]/80">
-      <div class="max-w-5xl mx-auto px-4 py-1.5 flex items-center justify-between gap-2">
-        <div class="flex items-center gap-1.5 min-w-0">
-          <span id="network-pill"
-            class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono-num font-semibold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25">
-            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-            Online
-          </span>
-          <button id="llm-status-pill" type="button" onclick="openSettingsModal()"
-            title="Klicken für KI-Einstellungen"
-            class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono-num font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/25 transition truncate">
-            <span id="llm-status-lamp" class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
-            <span id="llm-status-text">AI…</span>
-          </button>
-        </div>
-
-        <div class="flex items-center gap-1.5 shrink-0">
-          <button onclick="switchTab('achievements')"
-            class="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-white/80 dark:bg-slate-900 hover:bg-slate-200/70 dark:hover:bg-slate-800 border text-[11px] font-semibold transition"
-            title="Dein Fortschritt &amp; Erfolge">
-            <span class="text-amber-500">★</span>
-            <span id="header-level-name" class="hidden sm:inline">Anfänger</span>
-            <span id="header-xp" class="font-mono-num text-indigo-600 dark:text-indigo-400 font-bold">0 XP</span>
-          </button>
-
-          <select id="lang-select" onchange="setLanguage(this.value)" aria-label="Language"
-            class="px-2 py-1 rounded-lg bg-white/80 dark:bg-slate-900 border text-[11px] font-mono-num font-bold cursor-pointer focus:outline-none">
-            <option value="de">DE</option>
-            <option value="fr">FR</option>
-            <option value="en">EN</option>
-            <option value="it">IT</option>
-          </select>
-
-          <button id="btn-open-settings"
-            class="p-1.5 rounded-lg bg-white/80 dark:bg-slate-900 hover:bg-slate-200/70 dark:hover:bg-slate-800 border transition"
-            title="KI-Turbo Einstellungen" aria-label="KI-Einstellungen öffnen">
-            <svg class="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
-            </svg>
-          </button>
-
-          <button id="sound-toggle" onclick="toggleSound()"
-            class="p-1.5 rounded-lg bg-white/80 dark:bg-slate-900 hover:bg-slate-200/70 dark:hover:bg-slate-800 border transition"
-            title="Soundeffekte ein/aus" aria-label="Soundeffekte umschalten">
-            <svg id="sound-icon-on" class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" fill="none" stroke="currentColor" stroke-width="2"
-              viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z" />
-              <path stroke-linecap="round" stroke-linejoin="round" d="M15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14" />
-            </svg>
-            <svg id="sound-icon-off" class="w-3.5 h-3.5 text-slate-400 hidden" fill="none" stroke="currentColor" stroke-width="2"
-              viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z" />
-              <path stroke-linecap="round" stroke-linejoin="round" d="M23 9l-6 6M17 9l6 6" />
-            </svg>
-          </button>
-
-          <button id="theme-toggle" onclick="toggleTheme()"
-            class="p-1.5 rounded-lg bg-white/80 dark:bg-slate-900 hover:bg-slate-200/70 dark:hover:bg-slate-800 border transition"
-            title="Hell-/Dunkelmodus" aria-label="Farbschema umschalten">
-            <svg id="theme-icon-sun" class="w-3.5 h-3.5 text-amber-400 hidden" fill="none" stroke="currentColor" stroke-width="2"
-              viewBox="0 0 24 24">
-              <circle cx="12" cy="12" r="5" />
-              <path stroke-linecap="round"
-                d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" />
-            </svg>
-            <svg id="theme-icon-moon" class="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-300" fill="none" stroke="currentColor" stroke-width="2"
-              viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z" />
-            </svg>
-          </button>
-        </div>
-      </div>
-    </div>
-
     <!-- Layer 2: Brand & Primary Navigation -->
-    <div class="max-w-5xl mx-auto px-4 py-2.5 flex items-center justify-between gap-3">
+    <div class="max-w-5xl mx-auto px-3 sm:px-4 py-2 sm:py-2.5 flex items-center justify-between gap-2 sm:gap-3">
       <div class="flex items-center gap-3">
         <div class="w-9 h-9 rounded-xl bg-primary-gradient flex items-center justify-center shadow-glow shrink-0">
           <svg class="w-4.5 h-4.5 text-amber-300" fill="currentColor" viewBox="0 0 24 24">
@@ -283,6 +208,82 @@
         </button>
       </nav>
     </div>
+
+    <!-- Layer 1: Compact System & Utility Bar -->
+    <div class="border-b border-slate-200/50 dark:border-slate-800/60">
+      <div class="max-w-5xl mx-auto px-2.5 sm:px-4 py-1.5 flex flex-wrap items-center justify-between gap-1.5">
+        <div class="flex items-center gap-1 min-w-0">
+          <span id="network-pill"
+            class="inline-flex items-center gap-1 px-1.5 sm:px-2 py-0.5 rounded-full text-[10px] font-mono-num font-semibold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 shrink-0">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+            <span class="hidden sm:inline">Online</span>
+          </span>
+          <button id="llm-status-pill" type="button" onclick="openSettingsModal()"
+            title="Klicken für KI-Einstellungen"
+            class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono-num font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/25 transition max-w-[135px] sm:max-w-none truncate">
+            <span id="llm-status-lamp" class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse shrink-0"></span>
+            <span id="llm-status-text" class="truncate">AI…</span>
+          </button>
+        </div>
+
+        <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
+          <button onclick="switchTab('achievements')"
+            class="flex items-center gap-1 px-2 py-1 min-h-[32px] rounded-lg bg-white/80 dark:bg-slate-900 hover:bg-slate-200/70 dark:hover:bg-slate-800 border text-[11px] font-semibold transition"
+            title="Dein Fortschritt &amp; Erfolge">
+            <span class="text-amber-500">★</span>
+            <span id="header-level-name" class="hidden md:inline">Anfänger</span>
+            <span id="header-xp" class="font-mono-num text-indigo-600 dark:text-indigo-400 font-bold">0 XP</span>
+          </button>
+
+          <select id="lang-select" onchange="setLanguage(this.value)" aria-label="Language"
+            class="px-1.5 sm:px-2 py-1 min-h-[32px] rounded-lg bg-white/80 dark:bg-slate-900 border text-[11px] font-mono-num font-bold cursor-pointer focus:outline-none">
+            <option value="de">DE</option>
+            <option value="fr">FR</option>
+            <option value="en">EN</option>
+            <option value="it">IT</option>
+          </select>
+
+          <button id="btn-open-settings"
+            class="p-1.5 min-h-[32px] min-w-[32px] flex items-center justify-center rounded-lg bg-white/80 dark:bg-slate-900 hover:bg-slate-200/70 dark:hover:bg-slate-800 border transition"
+            title="KI-Turbo Einstellungen" aria-label="KI-Einstellungen öffnen">
+            <svg class="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+            </svg>
+          </button>
+
+          <button id="sound-toggle" onclick="toggleSound()"
+            class="p-1.5 min-h-[32px] min-w-[32px] flex items-center justify-center rounded-lg bg-white/80 dark:bg-slate-900 hover:bg-slate-200/70 dark:hover:bg-slate-800 border transition"
+            title="Soundeffekte ein/aus" aria-label="Soundeffekte umschalten">
+            <svg id="sound-icon-on" class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" fill="none" stroke="currentColor" stroke-width="2"
+              viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14" />
+            </svg>
+            <svg id="sound-icon-off" class="w-3.5 h-3.5 text-slate-400 hidden" fill="none" stroke="currentColor" stroke-width="2"
+              viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M23 9l-6 6M17 9l6 6" />
+            </svg>
+          </button>
+
+          <button id="theme-toggle" onclick="toggleTheme()"
+            class="p-1.5 rounded-lg bg-white/80 dark:bg-slate-900 hover:bg-slate-200/70 dark:hover:bg-slate-800 border transition"
+            title="Hell-/Dunkelmodus" aria-label="Farbschema umschalten">
+            <svg id="theme-icon-sun" class="w-3.5 h-3.5 text-amber-400 hidden" fill="none" stroke="currentColor" stroke-width="2"
+              viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="5" />
+              <path stroke-linecap="round"
+                d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" />
+            </svg>
+            <svg id="theme-icon-moon" class="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-300" fill="none" stroke="currentColor" stroke-width="2"
+              viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </div>
+
   </header>
 
   <!-- Main Content Container -->
@@ -345,6 +346,22 @@
         <div class="lb-card rounded-2xl p-5 flex flex-col justify-between gap-4">
           <div class="space-y-3">
             <span class="text-[11px] font-mono-num font-bold uppercase tracking-wider text-purple-600 dark:text-purple-400">So klappt's blitzschnell</span>
+            <div class="p-3 rounded-xl bg-slate-50/90 dark:bg-slate-900/80 border space-y-2">
+              <div class="flex items-center justify-between text-xs font-bold">
+                <span>Fragen pro Set</span>
+                <span id="quiz-length-value" class="font-mono-num px-2 py-0.5 rounded-md bg-indigo-500/15 text-indigo-600 dark:text-indigo-300">20</span>
+              </div>
+              <input id="quiz-length-slider" type="range" min="5" max="25" step="1" value="20"
+                oninput="setQuizLength(this.value)"
+                class="w-full accent-indigo-600 cursor-pointer" />
+              <div class="flex items-center justify-between gap-1">
+                <button type="button" onclick="setQuizLength(5)" class="flex-1 py-1 rounded-md text-[10px] font-mono-num font-bold bg-white dark:bg-slate-800 border hover:border-indigo-500 transition">5</button>
+                <button type="button" onclick="setQuizLength(10)" class="flex-1 py-1 rounded-md text-[10px] font-mono-num font-bold bg-white dark:bg-slate-800 border hover:border-indigo-500 transition">10</button>
+                <button type="button" onclick="setQuizLength(15)" class="flex-1 py-1 rounded-md text-[10px] font-mono-num font-bold bg-white dark:bg-slate-800 border hover:border-indigo-500 transition">15</button>
+                <button type="button" onclick="setQuizLength(20)" class="flex-1 py-1 rounded-md text-[10px] font-mono-num font-bold bg-white dark:bg-slate-800 border hover:border-indigo-500 transition">20</button>
+                <button type="button" onclick="setQuizLength(25)" class="flex-1 py-1 rounded-md text-[10px] font-mono-num font-bold bg-white dark:bg-slate-800 border hover:border-indigo-500 transition">25</button>
+              </div>
+            </div>
             <div class="flex items-start gap-3">
               <span class="w-8 h-8 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0 text-sm font-bold">⚡</span>
               <div>

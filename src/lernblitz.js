@@ -52,7 +52,8 @@ let state = {
     soundEnabled: true,
     darkMode: false,
     provider: 'openrouter', // 'openrouter' | 'qwen' | 'ollama' | 'local'
-    instantStart: true,     // Start immediately once first 5 questions arrive
+    instantStart: true,
+    quizLength: Math.min(25, Math.max(5, Number(localStorage.getItem('lernblitz_quiz_length')) || 20)),     // Start immediately once first 5 questions arrive
     generationInFlight: false,
     waitingForNextBatch: false,
     lastSavedRecordId: null
@@ -182,7 +183,8 @@ function getCachedQuiz(lessonHash) {
     try {
         const cache = JSON.parse(localStorage.getItem(STORAGE_KEYS.QUIZ_CACHE) || '{}');
         const entry = cache[lessonHash];
-        if (entry && Array.isArray(entry.questions) && entry.questions.length >= 20) {
+        const minCount = state.quizLength || 20;
+        if (entry && Array.isArray(entry.questions) && entry.questions.length >= minCount) {
             return entry.questions;
         }
     } catch (e) { }
@@ -190,10 +192,10 @@ function getCachedQuiz(lessonHash) {
 }
 
 function saveCachedQuiz(lessonHash, questions) {
-    if (!lessonHash || !Array.isArray(questions) || questions.length < 20) return;
+    if (!lessonHash || !Array.isArray(questions) || questions.length < 5) return;
     try {
         const cache = JSON.parse(localStorage.getItem(STORAGE_KEYS.QUIZ_CACHE) || '{}');
-        cache[lessonHash] = { questions: questions.slice(0, 20), savedAt: Date.now() };
+        cache[lessonHash] = { questions: questions.slice(0, 25), savedAt: Date.now() };
         // Keep max 15 lessons in localStorage
         const keys = Object.keys(cache).sort((a, b) => (cache[b].savedAt || 0) - (cache[a].savedAt || 0));
         const trimmed = {};
@@ -422,9 +424,10 @@ async function autoProbeFastestLlm() {
         .sort((a, b) => a.ms - b.ms);
 
     if (ok.length > 0) {
-        const openRouter = ok.find((x) => x.provider === 'openrouter');
-        const fastest = openRouter && openRouter.ms <= ok[0].ms + 150 ? openRouter : ok[0];
+        const cloud = ok.filter((x) => x.provider === 'openrouter' || x.provider === 'qwen');
+        const fastest = cloud.length > 0 ? cloud[0] : ok[0];
         state.provider = fastest.provider;
+        diagLog('INFO', `Auto-selected LLM: ${fastest.label}`, `${fastest.ms} ms`);
         saveSettings();
         if (pill && lamp && text) {
             pill.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-mono-num font-semibold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 transition';
@@ -627,9 +630,10 @@ function startFromCachedQuiz() {
     const cached = getCachedQuiz(state.lesson.hash);
     if (!cached) return;
     persistPlayerNameInput();
-    state.baseQuestions = cached.slice(0, 20);
+    const targetCount = state.quizLength || 20;
+    state.baseQuestions = cached.slice(0, targetCount);
     state.generationInFlight = false;
-    startQuizSession(20);
+    startQuizSession(targetCount);
     showToast('⚡ Aus dem Cache in 0 ms gestartet!', 'success');
 }
 
@@ -754,6 +758,8 @@ async function fetchOpenRouterBatch(chunkText, count, focusHint, batchIdx, apiKe
     for (const model of rotatedModels.slice(0, 3)) {
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 14000);
+        const t0 = performance.now();
+        diagLog('INFO', `LLM query → OpenRouter [B${batchIdx + 1}]`, model);
         try {
             const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
                 method: 'POST',
@@ -780,12 +786,16 @@ async function fetchOpenRouterBatch(chunkText, count, focusHint, batchIdx, apiKe
             const content = data?.choices?.[0]?.message?.content;
             const parsed = parseQuizJsonPayload(content);
             if (parsed.length >= Math.min(3, count)) {
+                const ms = Math.round(performance.now() - t0);
+                diagLog('INFO', `LLM reply ← OpenRouter [B${batchIdx + 1}]`, `${model} · ${parsed.length} Q · ${ms} ms`);
                 return { questions: parsed.slice(0, count), model };
             }
             throw new Error(`Too few valid questions (${parsed.length}) from ${model}`);
         } catch (err) {
             clearTimeout(timeoutId);
             lastError = err;
+            const ms = Math.round(performance.now() - t0);
+            diagLog('WARN', `LLM fail ← OpenRouter [B${batchIdx + 1}]`, `${model} · ${err.message} · ${ms} ms`);
             console.warn(`[LernBlitz B${batchIdx + 1}] ${model} failed:`, err.message);
         }
     }
@@ -798,6 +808,8 @@ async function fetchOpenRouterBatch(chunkText, count, focusHint, batchIdx, apiKe
 async function fetchQwenBatch(chunkText, count, focusHint, apiKey) {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 16000);
+    const t0 = performance.now();
+    diagLog('INFO', 'LLM query → DashScope/Qwen', 'qwen-plus');
     try {
         const res = await fetch('https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions', {
             method: 'POST',
@@ -891,10 +903,11 @@ async function generateAndStartQuiz() {
 
     // Instant local mode selected or offline
     if (state.provider === 'local' || !navigator.onLine) {
-        state.baseQuestions = generateQuestionsLocally(state.lesson.text);
+        const targetCount = state.quizLength || 20;
+        state.baseQuestions = generateQuestionsLocally(state.lesson.text).slice(0, targetCount);
         state.generationInFlight = false;
-        startQuizSession(20);
-        showToast('⚡ Lokales 20-Fragen-Quiz sofort gestartet!', 'info');
+        startQuizSession(targetCount);
+        showToast(`⚡ Lokales ${targetCount}-Fragen-Quiz sofort gestartet!`, 'info');
         return;
     }
 
@@ -937,11 +950,12 @@ async function generateAndStartQuiz() {
         state.baseQuestions.push(...fresh);
 
         const elapsed = ((performance.now() - genStartMs) / 1000).toFixed(1);
-        statusEl.textContent = `${state.baseQuestions.length}/20 Fragen bereit (${elapsed} s)`;
+        const targetCount = state.quizLength || 20;
+        statusEl.textContent = `${Math.min(state.baseQuestions.length, targetCount)}/${targetCount} Fragen bereit (${elapsed} s)`;
 
         if (!quizLaunched && state.instantStart && state.baseQuestions.length >= 5) {
             quizLaunched = true;
-            startQuizSession(20);
+            startQuizSession(targetCount);
             updateQuizLoadingPill();
             showToast(`⚡ Sofort-Start nach ${elapsed} s! Rest lädt im Hintergrund …`, 'success');
         } else if (quizLaunched) {
@@ -993,7 +1007,8 @@ async function generateAndStartQuiz() {
         const localFallback = generateQuestionsLocally(state.lesson.text);
         const existingKeys = new Set(state.baseQuestions.map(q => q.question.toLowerCase().slice(0, 48)));
         const filler = localFallback.filter(q => !existingKeys.has(q.question.toLowerCase().slice(0, 48)));
-        const needed = 20 - state.baseQuestions.length;
+        const targetCount = state.quizLength || 20;
+        const needed = Math.max(0, targetCount - state.baseQuestions.length);
         const added = filler.slice(0, needed);
         state.baseQuestions.push(...added);
         if (quizLaunched && added.length > 0) {
@@ -1001,7 +1016,8 @@ async function generateAndStartQuiz() {
         }
     }
 
-    state.baseQuestions = state.baseQuestions.slice(0, 20);
+    const targetCount = state.quizLength || 20;
+    state.baseQuestions = state.baseQuestions.slice(0, targetCount);
     state.generationInFlight = false;
     saveCachedQuiz(state.lesson.hash, state.baseQuestions);
     document.getElementById('cache-banner')?.classList.remove('hidden');
@@ -1011,12 +1027,12 @@ async function generateAndStartQuiz() {
 
     btn.disabled = false;
     btn.classList.remove('opacity-75', 'cursor-wait');
-    label.textContent = '20-Fragen-Quiz generieren & starten';
+    label.textContent = `${targetCount}-Fragen-Quiz generieren & starten`;
     pipeBar.classList.add('hidden');
 
     if (!quizLaunched) {
-        startQuizSession(20);
-        showToast(`⚡ Alle 20 Fragen in ${totalElapsed} s generiert!`, 'success');
+        startQuizSession(targetCount);
+        showToast(`⚡ Alle ${targetCount} Fragen in ${totalElapsed} s generiert!`, 'success');
     } else {
         updateQuizLoadingPill();
         if (state.waitingForNextBatch) {
@@ -1840,7 +1856,18 @@ async function setLanguage(lang) {
     diagLog('INFO', `Language switched to '${code}'`, `${updated} elements updated`);
 }
 
+function setQuizLength(val) {
+    const n = Math.min(25, Math.max(5, Math.round(Number(val) || 20)));
+    state.quizLength = n;
+    try { localStorage.setItem('lernblitz_quiz_length', String(n)); } catch {}
+    const slider = document.getElementById('quiz-length-slider');
+    const badge = document.getElementById('quiz-length-value');
+    if (slider) slider.value = String(n);
+    if (badge) badge.textContent = String(n);
+}
+
 window.addEventListener('DOMContentLoaded', () => {
+    setQuizLength(state.quizLength);
     void loadI18nCatalog().then(() => setLanguage(detectLanguage()));
     void autoProbeFastestLlm();
     initPWA();
