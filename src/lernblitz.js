@@ -1880,12 +1880,19 @@ function detectContentLanguage(text) {
 }
 
 function detectLanguage() {
+    const supported = ['de', 'fr', 'en', 'it', 'ja', 'id'];
+    try {
+        const params = new URLSearchParams(window.location.search);
+        const rawUrl = (params.get('lg') || params.get('lang') || '').toLowerCase().split(/[-_]/)[0];
+        const urlLang = rawUrl === 'jp' ? 'ja' : rawUrl;
+        if (supported.includes(urlLang)) return urlLang;
+    } catch {}
     const saved = localStorage.getItem('lernblitz_lang');
-    if (saved && ['de', 'fr', 'en', 'it', 'ja', 'id'].includes(saved)) return saved;
+    if (saved && supported.includes(saved)) return saved;
     const langs = navigator.languages || [navigator.language || 'de'];
     for (const l of langs) {
         const base = String(l).toLowerCase().split(/[-_]/)[0];
-        if (['de', 'fr', 'en', 'it', 'ja', 'id'].includes(base)) return base;
+        if (supported.includes(base)) return base;
     }
     return 'de';
 }
@@ -1898,6 +1905,11 @@ async function setLanguage(lang) {
     currentLang = code;
     localStorage.setItem('lernblitz_lang', code);
     document.documentElement.lang = code;
+    try {
+        const url = new URL(window.location.href);
+        url.searchParams.set('lg', code);
+        window.history.replaceState(null, '', url.toString());
+    } catch {}
     const sel = document.getElementById('lang-select');
     if (sel) sel.value = code;
     const dict = I18N[code] || I18N.de;
