@@ -509,7 +509,9 @@ function switchTab(tabName) {
         }`;
     });
 
+    stopSuspenseTicks();
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    playAnswerSound(isCorrect);
 
     if (tabName === 'leaderboard') renderLeaderboard();
     if (tabName === 'achievements') renderAchievements();
@@ -1327,7 +1329,9 @@ function renderCurrentQuestion() {
     if (!q) return;
 
     // Stop previous audio when advancing to a new question
+    stopSuspenseTicks();
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    playAnswerSound(isCorrect);
 
     qz.answeredCurrent = false;
     qz.questionStartTime = Date.now();
@@ -1360,12 +1364,11 @@ function renderCurrentQuestion() {
     `;
 
     document.getElementById('btn-speak-question').addEventListener('click', () => {
-        // Pronounce the question and optionally list options A-D
         const sourceText = (state.lesson && state.lesson.text) ? state.lesson.text : q.question;
         const lang = (sourceText.length > 80 && typeof detectContentLanguage === 'function')
-            ? detectContentLanguage(sourceText).code
+            ? detectContentLanguage(sourceText, false).code
             : currentLang;
-        speakText(q.question, lang);
+        speakQuestionWithOptions(q, lang);
     });
 
     const grid = document.getElementById('quiz-options-grid');
@@ -1424,7 +1427,9 @@ function selectAnswer(selectedIdx) {
         explanation: q.explanation
     });
 
+    stopSuspenseTicks();
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    playAnswerSound(isCorrect);
 
     document.getElementById('quiz-score-val').textContent = qz.score.toLocaleString('de-DE');
     document.getElementById('quiz-streak-val').textContent = qz.streak;
@@ -1571,7 +1576,9 @@ function finishQuiz() {
         badgeBox.classList.add('hidden');
     }
 
+    stopSuspenseTicks();
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    playAnswerSound(isCorrect);
 
     const reviewContainer = document.getElementById('review-list-container');
     reviewContainer.classList.add('hidden');
@@ -1887,12 +1894,99 @@ async function loadI18nCatalog() {
  * @param {string} text - The question or answer text to pronounce.
  * @param {string} [langCode] - Target locale: 'de', 'fr', 'en', 'it', 'ja', 'id'.
  */
-function speakText(text, langCode) {
+let suspenseTickTimer = null;
+let suspenseAudioCtx = null;
+
+function playClockTick(isAccent = false) {
+    if (!state.soundEnabled) return;
+    try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        if (!suspenseAudioCtx) suspenseAudioCtx = new AudioCtx();
+        if (suspenseAudioCtx.state === 'suspended') suspenseAudioCtx.resume();
+        const now = suspenseAudioCtx.currentTime;
+        const osc = suspenseAudioCtx.createOscillator();
+        const gain = suspenseAudioCtx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(isAccent ? 1200 : 880, now);
+        gain.gain.setValueAtTime(0.08, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+        osc.connect(gain);
+        gain.connect(suspenseAudioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.05);
+    } catch {}
+}
+
+function startSuspenseTicks() {
+    stopSuspenseTicks();
+    if (!state.soundEnabled) return;
+    let step = 0;
+    playClockTick(true);
+    suspenseTickTimer = setInterval(() => {
+        step++;
+        playClockTick(step % 2 === 0);
+    }, 650);
+}
+
+function stopSuspenseTicks() {
+    if (suspenseTickTimer) {
+        clearInterval(suspenseTickTimer);
+        suspenseTickTimer = null;
+    }
+}
+
+function playAnswerSound(isCorrect) {
+    if (!state.soundEnabled) return;
+    try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        if (!suspenseAudioCtx) suspenseAudioCtx = new AudioCtx();
+        if (suspenseAudioCtx.state === 'suspended') suspenseAudioCtx.resume();
+        const now = suspenseAudioCtx.currentTime;
+        const osc = suspenseAudioCtx.createOscillator();
+        const gain = suspenseAudioCtx.createGain();
+        if (isCorrect) {
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(523.25, now);
+            osc.frequency.setValueAtTime(659.25, now + 0.08);
+            gain.gain.setValueAtTime(0.12, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+            osc.connect(gain);
+            gain.connect(suspenseAudioCtx.destination);
+            osc.start(now);
+            osc.stop(now + 0.25);
+        } else {
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(220, now);
+            osc.frequency.linearRampToValueAtTime(140, now + 0.22);
+            gain.gain.setValueAtTime(0.09, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+            osc.connect(gain);
+            gain.connect(suspenseAudioCtx.destination);
+            osc.start(now);
+            osc.stop(now + 0.26);
+        }
+    } catch {}
+}
+
+function speakQuestionWithOptions(q, langCode) {
+    if (!q) return;
+    const letters = ['A', 'B', 'C', 'D'];
+    const opts = Array.isArray(q.options)
+        ? q.options.map((opt, idx) => `${letters[idx] || idx + 1}: ${opt}`).join('. ... ')
+        : '';
+    const fullText = opts ? `${q.question} ... ${opts}.` : q.question;
+    speakText(fullText, langCode, { withSuspense: true });
+}
+
+function speakText(text, langCode, opts = {}) {
     if (!('speechSynthesis' in window)) {
         showToast('TTS wird von diesem Browser nicht unterstützt.', 'warning');
         return;
     }
 
+    stopSuspenseTicks();
     const wasSpeaking = window.speechSynthesis.speaking || window.speechSynthesis.pending;
     if (wasSpeaking) {
         window.speechSynthesis.cancel();
@@ -1933,17 +2027,21 @@ function speakText(text, langCode) {
     if (btn) btn.classList.add('animate-pulse', 'text-indigo-500');
 
     utterance.onend = () => {
+        stopSuspenseTicks();
         if (btn) btn.classList.remove('animate-pulse', 'text-indigo-500');
     };
     utterance.onerror = () => {
+        stopSuspenseTicks();
         if (btn) btn.classList.remove('animate-pulse', 'text-indigo-500');
     };
 
     const doSpeak = () => {
         try {
+            if (opts && opts.withSuspense) startSuspenseTicks();
             window.speechSynthesis.resume();
             window.speechSynthesis.speak(utterance);
         } catch (err) {
+            stopSuspenseTicks();
             if (btn) btn.classList.remove('animate-pulse', 'text-indigo-500');
         }
     };
@@ -2136,7 +2234,7 @@ window.addEventListener('DOMContentLoaded', () => {
                 const lang = (sourceText.length > 80 && typeof detectContentLanguage === 'function')
                     ? detectContentLanguage(sourceText, false).code
                     : currentLang;
-                speakText(q.question, lang);
+                speakQuestionWithOptions(q, lang);
             }
         }
         else if (e.key === 'Enter' && state.quiz.answeredCurrent) {
