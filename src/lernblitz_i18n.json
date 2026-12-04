@@ -1,0 +1,42 @@
+{
+  "de": {
+    "header_subtitle": "Turbo-Quiz aus PDF & Markdown",
+    "nav_lesson": "Lektion",
+    "nav_quiz": "Quiz",
+    "nav_leaderboard": "Bestenliste",
+    "nav_achievements": "Erfolge",
+    "test_endpoints": "LLM-Endpunkte testen (OpenRouter · Qwen · Ollama)",
+    "clear_cache": "Cache leeren",
+    "save": "Speichern"
+  },
+  "fr": {
+    "header_subtitle": "Quiz turbo depuis PDF & Markdown",
+    "nav_lesson": "Leçon",
+    "nav_quiz": "Quiz",
+    "nav_leaderboard": "Classement",
+    "nav_achievements": "Succès",
+    "test_endpoints": "Tester les endpoints LLM (OpenRouter · Qwen · Ollama)",
+    "clear_cache": "Vider le cache",
+    "save": "Enregistrer"
+  },
+  "en": {
+    "header_subtitle": "Turbo Quiz from PDF & Markdown",
+    "nav_lesson": "Lesson",
+    "nav_quiz": "Quiz",
+    "nav_leaderboard": "Leaderboard",
+    "nav_achievements": "Achievements",
+    "test_endpoints": "Test LLM Endpoints (OpenRouter · Qwen · Ollama)",
+    "clear_cache": "Clear cache",
+    "save": "Save"
+  },
+  "it": {
+    "header_subtitle": "Quiz turbo da PDF e Markdown",
+    "nav_lesson": "Lezione",
+    "nav_quiz": "Quiz",
+    "nav_leaderboard": "Classifica",
+    "nav_achievements": "Traguardi",
+    "test_endpoints": "Testa endpoint LLM (OpenRouter · Qwen · Ollama)",
+    "clear_cache": "Svuota cache",
+    "save": "Salva"
+  }
+}

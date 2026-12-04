@@ -7,22 +7,23 @@
   <title>LernBlitz – Gamifizierte Schnelllern-Quiz-PWA</title>
 
   <!-- PWA Metadata -->
-  <meta name="theme-color" content="#312e81" />
+  <meta name="theme-color" content="#4f46e5" />
   <meta name="description"
-    content="LernBlitz: Lade PDF- oder Markdown-Lektionen hoch und meistere sie mit gamifizierten 20-Fragen-Quizzes." />
+    content="LernBlitz: Lade PDF- oder Markdown-Lektionen hoch und meistere sie in Sekunden mit gamifizierten 20-Fragen-Quizzes." />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="LernBlitz" />
 
   <!-- Inline SVG App Icon -->
   <link id="app-icon" rel="icon" type="image/svg+xml"
-    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%234f46e5'/%3E%3Cstop offset='100%25' stop-color='%237c3aed'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='128' height='128' rx='28' fill='url(%23g)'/%3E%3Cpath d='M72 20L34 72h26l-4 36 38-52H68l4-36z' fill='%23fbbf24' stroke='%23ffffff' stroke-width='4' stroke-linejoin='round'/%3E%3C/svg%3E" />
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%234f46e5'/%3E%3Cstop offset='100%25' stop-color='%23a855f7'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='128' height='128' rx='28' fill='url(%23g)'/%3E%3Cpath d='M72 20L34 72h26l-4 36 38-52H68l4-36z' fill='%23fbbf24' stroke='%23ffffff' stroke-width='4' stroke-linejoin='round'/%3E%3C/svg%3E" />
   <link id="dynamic-manifest" rel="manifest" href="" />
 
-  <!-- Google Font: Inter -->
+  <!-- Fonts from globals.css: Space Grotesk, Google Sans, JetBrains Mono -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap"
+  <link
+    href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap"
     rel="stylesheet" />
 
   <!-- Tailwind CSS -->
@@ -33,44 +34,56 @@
       theme: {
         extend: {
           fontFamily: {
-            sans: ['Inter', 'system-ui', 'sans-serif'],
+            sans: ['"Google Sans"', 'system-ui', 'sans-serif'],
+            display: ['"Space Grotesk"', 'system-ui', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            primary: 'hsl(var(--primary))',
+            accent: 'hsl(var(--accent))',
+            surface: 'hsl(var(--card))',
           },
           boxShadow: {
-            'soft': '0 10px 30px -10px rgba(15, 23, 42, 0.12)',
-            'glow': '0 0 20px rgba(99, 102, 241, 0.35)',
+            'glow': '0 10px 30px -8px rgba(79, 70, 229, 0.45)',
           }
         }
       }
     };
   </script>
 
-  <!-- PDF.js for client-side PDF text extraction -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-  <script src="./lernblitz.js"> </script>
-  <!-- Style -->
-  <style src="./style.css"></style>
+  <!-- Custom Stylesheet (fixed from <style src=...>) -->
+  <link rel="stylesheet" href="./src/style.css" />
+
+  <!-- PDF.js & App Logic (deferred so DOM is ready) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
+  <script src="./env.js" defer></script>
+  <script src="./src/lernblitz.js" defer></script>
 </head>
 
-<body
-  class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col transition-colors duration-200 pb-20 md:pb-8">
+<body class="min-h-screen flex flex-col transition-colors duration-200 pb-24 md:pb-10 relative">
+
+  <!-- Ambient Background Blobs (globals.css inspired) -->
+  <div class="fixed inset-0 -z-10 overflow-hidden pointer-events-none select-none">
+    <div class="absolute -top-28 -left-24 w-96 h-96 rounded-full bg-indigo-500/15 dark:bg-indigo-600/15 blur-3xl animate-blob"></div>
+    <div class="absolute top-1/3 -right-24 w-96 h-96 rounded-full bg-purple-500/15 dark:bg-purple-600/15 blur-3xl animate-blob animation-delay-2000"></div>
+    <div class="absolute -bottom-24 left-1/3 w-80 h-80 rounded-full bg-emerald-400/10 dark:bg-sky-500/10 blur-3xl animate-blob animation-delay-4000"></div>
+  </div>
 
   <!-- Confetti Canvas -->
   <canvas id="confetti-canvas" class="hidden"></canvas>
 
   <!-- Toast Container -->
-  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-xs w-full pointer-events-none">
-  </div>
+  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-xs w-full pointer-events-none"></div>
 
-  <!-- Custom Confirmation Modal (replaces confirm()) -->
+  <!-- Confirmation Modal -->
   <div id="confirm-modal"
     class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
-    <div
-      class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-sm w-full p-6 shadow-2xl animate-pop">
-      <h3 id="confirm-title" class="text-lg font-bold text-slate-900 dark:text-white mb-2">Bestätigung</h3>
+    <div class="lb-card rounded-2xl max-w-sm w-full p-6 shadow-2xl animate-pop">
+      <h3 id="confirm-title" class="text-lg font-bold mb-2">Bestätigung</h3>
       <p id="confirm-message" class="text-sm text-slate-600 dark:text-slate-300 mb-6"></p>
       <div class="flex justify-end gap-3">
         <button id="confirm-cancel"
-          class="px-4 py-2.5 rounded-xl text-sm font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition">
+          class="px-4 py-2.5 rounded-xl text-sm font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition">
           Abbrechen
         </button>
         <button id="confirm-ok"
@@ -81,175 +94,299 @@
     </div>
   </div>
 
-  <!-- Top App Header -->
-  <header
-    class="sticky top-0 z-40 bg-gradient-to-r from-indigo-950 via-indigo-900 to-slate-900 text-white shadow-lg border-b border-indigo-800/60">
-    <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
-      <!-- Brand -->
-      <div class="flex items-center gap-2.5">
-        <div
-          class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center shadow-glow shrink-0">
-          <svg class="w-6 h-6 text-amber-300" fill="currentColor" viewBox="0 0 24 24">
+  <!-- KI-Turbo Settings Modal -->
+  <div id="settings-modal"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
+    <div class="lb-card rounded-2xl max-w-md w-full p-6 shadow-2xl animate-pop space-y-5">
+      <div class="flex items-center justify-between">
+        <div>
+          <span class="text-[11px] font-mono-num uppercase tracking-wider text-indigo-600 dark:text-indigo-400 font-bold">KI-Engine</span>
+          <h3 class="text-xl font-bold">Turbo-Einstellungen</h3>
+        </div>
+        <button id="btn-close-settings" class="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition" aria-label="Schließen">✕</button>
+      </div>
+
+      <div class="space-y-4">
+        <div class="space-y-1.5">
+          <label for="settings-provider" class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            Primärer KI-Anbieter
+          </label>
+          <select id="settings-provider"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/90 border text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            <option value="openrouter">⚡ OpenRouter Turbo (4× Parallel, Gratis-Modelle)</option>
+            <option value="qwen">🚀 Qwen-Plus (Alibaba DashScope, 2× Parallel)</option>
+            <option value="ollama">🦙 IONOS Ollama (Lokal / Selbstgehostet)</option>
+            <option value="local"> offline-Engine (Sofort, 0 ms)</option>
+          </select>
+        </div>
+
+        <label class="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-200/70 dark:border-indigo-900 cursor-pointer">
+          <div>
+            <div class="text-sm font-bold">⚡ Sofort-Start nach 5 Fragen</div>
+            <div class="text-xs text-slate-500 dark:text-slate-400">Quiz startet nach ~2–4 s, restliche 15 Fragen laden im Hintergrund</div>
+          </div>
+          <input id="settings-instant-start" type="checkbox" checked class="w-5 h-5 accent-indigo-600 rounded shrink-0" />
+        </label>
+
+        <div class="space-y-1.5">
+          <label for="settings-openrouter-key" class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            OpenRouter API-Schlüssel (lokal im Browser gespeichert)
+          </label>
+          <input id="settings-openrouter-key" type="password" placeholder="sk-or-v1-..."
+            class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/90 border text-xs font-mono-num focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+
+        <div class="space-y-1.5">
+          <label for="settings-dashscope-key" class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            DashScope / Qwen API-Schlüssel (optional)
+          </label>
+          <input id="settings-dashscope-key" type="password" placeholder="sk-..."
+            class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/90 border text-xs font-mono-num focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+
+        <div class="pt-1 space-y-2">
+          <button id="btn-test-llm-endpoints" type="button" onclick="testLlmEndpoints()" data-i18n="test_endpoints"
+            class="w-full px-3.5 py-2 rounded-xl border border-indigo-500/30 bg-indigo-500/10 text-xs font-bold text-indigo-600 dark:text-indigo-300 hover:bg-indigo-500/20 transition">
+            LLM-Endpunkte testen (OpenRouter · Qwen · Ollama)
+          </button>
+          <div id="llm-endpoint-test-results" class="hidden rounded-xl bg-slate-50 dark:bg-slate-900/90 border p-2.5 text-[11px] font-mono-num space-y-1"></div>
+        </div>
+      </div>
+
+      <div class="flex justify-end gap-2.5 pt-2 border-t">
+        <button onclick="clearQuizCache()" data-i18n="clear_cache"
+          class="mr-auto px-3 py-2 rounded-xl text-xs font-bold text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition">
+          Cache leeren
+        </button>
+        <button id="btn-save-settings" data-i18n="save"
+          class="px-5 py-2.5 rounded-xl text-sm font-bold bg-primary-gradient text-white shadow-glow transition">
+          Speichern
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top Signature Gradient Hairline -->
+  <div class="h-1 w-full gradient-io fixed top-0 inset-x-0 z-50"></div>
+
+  <!-- Sticky Frosted Two-Layer Header -->
+  <header class="sticky top-1 z-40 bg-white/85 dark:bg-[#060913]/90 backdrop-blur-xl border-b">
+    <!-- Layer 1: Compact System & Utility Bar -->
+    <div class="border-b border-slate-200/60 dark:border-slate-800/70 bg-slate-50/70 dark:bg-[#04070f]/80">
+      <div class="max-w-5xl mx-auto px-4 py-1.5 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span id="network-pill"
+            class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono-num font-semibold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+            Online
+          </span>
+          <button id="llm-status-pill" type="button" onclick="openSettingsModal()"
+            title="Klicken für KI-Einstellungen"
+            class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono-num font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/25 transition truncate">
+            <span id="llm-status-lamp" class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
+            <span id="llm-status-text">AI…</span>
+          </button>
+        </div>
+
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button onclick="switchTab('achievements')"
+            class="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-white/80 dark:bg-slate-900 hover:bg-slate-200/70 dark:hover:bg-slate-800 border text-[11px] font-semibold transition"
+            title="Dein Fortschritt &amp; Erfolge">
+            <span class="text-amber-500">★</span>
+            <span id="header-level-name" class="hidden sm:inline">Anfänger</span>
+            <span id="header-xp" class="font-mono-num text-indigo-600 dark:text-indigo-400 font-bold">0 XP</span>
+          </button>
+
+          <select id="lang-select" onchange="setLanguage(this.value)" aria-label="Language"
+            class="px-2 py-1 rounded-lg bg-white/80 dark:bg-slate-900 border text-[11px] font-mono-num font-bold cursor-pointer focus:outline-none">
+            <option value="de">DE</option>
+            <option value="fr">FR</option>
+            <option value="en">EN</option>
+            <option value="it">IT</option>
+          </select>
+
+          <button id="btn-open-settings"
+            class="p-1.5 rounded-lg bg-white/80 dark:bg-slate-900 hover:bg-slate-200/70 dark:hover:bg-slate-800 border transition"
+            title="KI-Turbo Einstellungen" aria-label="KI-Einstellungen öffnen">
+            <svg class="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+            </svg>
+          </button>
+
+          <button id="sound-toggle" onclick="toggleSound()"
+            class="p-1.5 rounded-lg bg-white/80 dark:bg-slate-900 hover:bg-slate-200/70 dark:hover:bg-slate-800 border transition"
+            title="Soundeffekte ein/aus" aria-label="Soundeffekte umschalten">
+            <svg id="sound-icon-on" class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" fill="none" stroke="currentColor" stroke-width="2"
+              viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14" />
+            </svg>
+            <svg id="sound-icon-off" class="w-3.5 h-3.5 text-slate-400 hidden" fill="none" stroke="currentColor" stroke-width="2"
+              viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M23 9l-6 6M17 9l6 6" />
+            </svg>
+          </button>
+
+          <button id="theme-toggle" onclick="toggleTheme()"
+            class="p-1.5 rounded-lg bg-white/80 dark:bg-slate-900 hover:bg-slate-200/70 dark:hover:bg-slate-800 border transition"
+            title="Hell-/Dunkelmodus" aria-label="Farbschema umschalten">
+            <svg id="theme-icon-sun" class="w-3.5 h-3.5 text-amber-400 hidden" fill="none" stroke="currentColor" stroke-width="2"
+              viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="5" />
+              <path stroke-linecap="round"
+                d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" />
+            </svg>
+            <svg id="theme-icon-moon" class="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-300" fill="none" stroke="currentColor" stroke-width="2"
+              viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Layer 2: Brand & Primary Navigation -->
+    <div class="max-w-5xl mx-auto px-4 py-2.5 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-primary-gradient flex items-center justify-center shadow-glow shrink-0">
+          <svg class="w-4.5 h-4.5 text-amber-300" fill="currentColor" viewBox="0 0 24 24">
             <path d="M13 2L3 14h7l-1 8 10-12h-7l1-8z" />
           </svg>
         </div>
         <div>
-          <div class="flex items-center gap-2">
-            <h1 class="text-lg font-extrabold tracking-tight leading-none">LernBlitz</h1>
-            <span id="network-pill"
-              class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
-              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-              Online
-            </span>
-          </div>
-          <p class="text-[11px] text-indigo-200/80 hidden sm:block mt-0.5">Gamifiziertes Schnelllernen aus PDF &amp;
-            Markdown</p>
+          <h1 class="text-lg font-bold tracking-tight leading-none">
+            Lern<span class="text-gradient-io">Blitz</span>
+          </h1>
+          <p data-i18n="header_subtitle" class="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:block mt-0.5">
+            Turbo-Quiz aus PDF &amp; Markdown
+          </p>
         </div>
       </div>
 
-      <!-- Right Controls -->
-      <div class="flex items-center gap-2">
-        <!-- Mini XP / Level Pill -->
-        <button onclick="switchTab('achievements')"
-          class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 transition text-xs font-semibold"
-          title="Dein Fortschritt &amp; Erfolge">
-          <span class="text-amber-300">★</span>
-          <span id="header-level-name" class="hidden sm:inline">Anfänger</span>
-          <span id="header-xp" class="text-indigo-200">0 XP</span>
-        </button>
-
-        <!-- Sound Toggle -->
-        <button id="sound-toggle" onclick="toggleSound()"
-          class="p-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 transition"
-          title="Soundeffekte ein/aus" aria-label="Soundeffekte umschalten">
-          <svg id="sound-icon-on" class="w-5 h-5 text-emerald-300" fill="none" stroke="currentColor" stroke-width="2"
-            viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z" />
-            <path stroke-linecap="round" stroke-linejoin="round"
-              d="M15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14" />
-          </svg>
-          <svg id="sound-icon-off" class="w-5 h-5 text-slate-400 hidden" fill="none" stroke="currentColor"
-            stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z" />
-            <path stroke-linecap="round" stroke-linejoin="round" d="M23 9l-6 6M17 9l6 6" />
-          </svg>
-        </button>
-
-        <!-- Dark Mode Toggle -->
-        <button id="theme-toggle" onclick="toggleTheme()"
-          class="p-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 transition"
-          title="Hell-/Dunkelmodus" aria-label="Farbschema umschalten">
-          <svg id="theme-icon-sun" class="w-5 h-5 text-amber-300 hidden" fill="none" stroke="currentColor"
-            stroke-width="2" viewBox="0 0 24 24">
-            <circle cx="12" cy="12" r="5" />
-            <path stroke-linecap="round"
-              d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" />
-          </svg>
-          <svg id="theme-icon-moon" class="w-5 h-5 text-indigo-200" fill="none" stroke="currentColor" stroke-width="2"
-            viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z" />
-          </svg>
-        </button>
-      </div>
-    </div>
-
-    <!-- Desktop Navigation Tabs -->
-    <nav class="hidden md:block bg-indigo-950/60 border-t border-indigo-800/50">
-      <div class="max-w-5xl mx-auto px-4 flex gap-2 py-2">
+      <nav class="hidden md:flex items-center gap-1 bg-slate-100/80 dark:bg-slate-900/90 p-1 rounded-xl border">
         <button data-tab="lesson" onclick="switchTab('lesson')"
-          class="nav-tab-desktop flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition">
-          <span>📚</span> Lektion
+          class="nav-tab-desktop flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-sm font-semibold transition">
+          <span>📚</span> <span data-i18n="nav_lesson">Lektion</span>
         </button>
         <button data-tab="quiz" onclick="switchTab('quiz')"
-          class="nav-tab-desktop flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition">
-          <span>⚡</span> Quiz
+          class="nav-tab-desktop flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-sm font-semibold transition">
+          <span>⚡</span> <span data-i18n="nav_quiz">Quiz</span>
         </button>
         <button data-tab="leaderboard" onclick="switchTab('leaderboard')"
-          class="nav-tab-desktop flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition">
-          <span>🏆</span> Bestenliste
+          class="nav-tab-desktop flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-sm font-semibold transition">
+          <span>🏆</span> <span data-i18n="nav_leaderboard">Bestenliste</span>
         </button>
         <button data-tab="achievements" onclick="switchTab('achievements')"
-          class="nav-tab-desktop flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition">
-          <span>🎖️</span> Erfolge
+          class="nav-tab-desktop flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-sm font-semibold transition">
+          <span>🎖️</span> <span data-i18n="nav_achievements">Erfolge</span>
         </button>
-      </div>
-    </nav>
+      </nav>
+    </div>
   </header>
 
   <!-- Main Content Container -->
-  <main class="flex-1 max-w-5xl w-full mx-auto px-4 py-5 sm:py-7">
+  <main class="flex-1 max-w-5xl w-full mx-auto px-4 py-6 sm:py-8">
 
     <!-- ==================== TAB 1: LEKTION ==================== -->
     <section id="view-lesson" class="tab-view space-y-6 animate-pop">
-      <!-- Intro Banner -->
-      <div
-        class="bg-white dark:bg-slate-900 rounded-2xl p-5 sm:p-6 shadow-soft border border-slate-200/80 dark:border-slate-800">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <span
-              class="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/70 px-3 py-1 rounded-full mb-2">
-              Schnelllern-Engine
-            </span>
-            <h2 class="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white">Lektion hochladen &amp; sofort
-              trainieren</h2>
-            <p class="text-sm text-slate-600 dark:text-slate-400 mt-1">
-              Lade eine <strong>.PDF</strong>- oder <strong>.MD</strong>-Datei hoch. LernBlitz erstellt automatisch ein
-              gamifiziertes <strong>20-Fragen-Quiz</strong> zur schnellen Wissensfestigung.
+      <!-- Hero Banner -->
+      <div class="lb-card rounded-2xl p-6 sm:p-7 relative overflow-hidden">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+          <div class="space-y-2 max-w-xl">
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-mono-num font-bold bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 border border-indigo-500/20">
+              <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+              4× PARALLEL TURBO-ENGINE
+            </div>
+            <h2 class="text-2xl sm:text-3xl font-bold leading-tight">
+              Lektion rein, <span class="text-gradient-io">Blitz-Quiz</span> raus.
+            </h2>
+            <p class="text-sm text-slate-600 dark:text-slate-400">
+              Lade eine <strong>.PDF</strong>- oder <strong>.MD</strong>-Datei hoch. Dank paralleler OpenRouter-Generierung &amp; Sofort-Start beginnst du in wenigen Sekunden dein <strong>20-Fragen-Quiz</strong>.
             </p>
           </div>
           <button onclick="loadSampleLesson()"
-            class="shrink-0 inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-amber-500 hover:bg-amber-600 active:scale-[0.98] text-slate-950 font-bold text-sm shadow-sm transition">
+            class="shrink-0 inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-amber-400 hover:bg-amber-300 active:scale-[0.98] text-slate-950 font-bold text-sm shadow-sm transition">
             <span>✨</span> Beispiel-Lektion laden
           </button>
         </div>
       </div>
 
-      <!-- Upload Dropzone -->
-      <div id="dropzone"
-        class="relative group cursor-pointer bg-white dark:bg-slate-900 border-2 border-dashed border-indigo-300 dark:border-indigo-700/70 hover:border-indigo-500 dark:hover:border-indigo-400 rounded-2xl p-8 text-center transition-all shadow-soft">
-        <input id="file-input" type="file" accept=".pdf,.md,.markdown,text/markdown,application/pdf" class="hidden" />
-        <div
-          class="w-14 h-14 mx-auto mb-3 rounded-2xl bg-indigo-50 dark:bg-indigo-950/80 text-indigo-600 dark:text-indigo-400 flex items-center justify-center group-hover:scale-105 transition">
-          <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round"
-              d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
-          </svg>
+      <!-- Bento Grid: Dropzone + Quick Tips -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <!-- Upload Dropzone -->
+        <div id="dropzone"
+          class="lg:col-span-2 relative group cursor-pointer lb-card border-2 border-dashed border-indigo-400/50 hover:border-indigo-500 rounded-2xl p-8 sm:p-10 text-center transition-all flex flex-col items-center justify-center">
+          <input id="file-input" type="file" accept=".pdf,.md,.markdown,text/markdown,application/pdf" class="hidden" />
+          <div
+            class="w-16 h-16 mb-4 rounded-2xl bg-indigo-500/10 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 flex items-center justify-center group-hover:scale-105 transition">
+            <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round"
+                d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+            </svg>
+          </div>
+          <p class="text-lg font-display font-bold">
+            PDF- oder Markdown-Datei hier ablegen
+          </p>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-1.5">
+            oder tippen zum Auswählen (<span class="font-mono-num">.pdf</span>, <span class="font-mono-num">.md</span>, <span class="font-mono-num">.markdown</span>)
+          </p>
+          <div id="upload-spinner"
+            class="hidden mt-4 inline-flex items-center gap-2 text-sm font-semibold text-indigo-600 dark:text-indigo-400">
+            <svg class="animate-spin h-4 w-4" viewBox="0 0 24 24" fill="none">
+              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+            </svg>
+            Text wird extrahiert …
+          </div>
         </div>
-        <p class="text-base font-bold text-slate-800 dark:text-slate-100">
-          PDF- oder Markdown-Datei hier ablegen
-        </p>
-        <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
-          oder klicken, um eine Datei auszuwählen (.pdf, .md, .markdown)
-        </p>
-        <div id="upload-spinner"
-          class="hidden mt-4 inline-flex items-center gap-2 text-sm font-semibold text-indigo-600 dark:text-indigo-400">
-          <svg class="animate-spin h-4 w-4" viewBox="0 0 24 24" fill="none">
-            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
-          </svg>
-          Datei wird verarbeitet …
+
+        <!-- Speed & Gamification Info Bento -->
+        <div class="lb-card rounded-2xl p-5 flex flex-col justify-between gap-4">
+          <div class="space-y-3">
+            <span class="text-[11px] font-mono-num font-bold uppercase tracking-wider text-purple-600 dark:text-purple-400">So klappt's blitzschnell</span>
+            <div class="flex items-start gap-3">
+              <span class="w-8 h-8 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0 text-sm font-bold">⚡</span>
+              <div>
+                <div class="text-sm font-bold">4× Parallel + Sofort-Start</div>
+                <p class="text-xs text-slate-500 dark:text-slate-400">Startet nach den ersten 5 Fragen, während der Rest im Hintergrund lädt.</p>
+              </div>
+            </div>
+            <div class="flex items-start gap-3">
+              <span class="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 text-sm font-bold">🔥</span>
+              <div>
+                <div class="text-sm font-bold">Tempo-Bonus &amp; Combos</div>
+                <p class="text-xs text-slate-500 dark:text-slate-400">Schnelle Serien bringen bis zu <span class="font-mono-num font-bold">×3</span> Punkte.</p>
+              </div>
+            </div>
+            <div class="flex items-start gap-3">
+              <span class="w-8 h-8 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 text-sm font-bold">💾</span>
+              <div>
+                <div class="text-sm font-bold">Lektions-Cache (0 ms)</div>
+                <p class="text-xs text-slate-500 dark:text-slate-400">Bereits gelernte Dateien starten beim nächsten Mal sofort.</p>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
       <!-- Loaded Lesson Card -->
       <div id="lesson-loaded-card"
-        class="hidden bg-white dark:bg-slate-900 rounded-2xl p-5 sm:p-6 shadow-soft border border-emerald-200 dark:border-emerald-900/60 space-y-5 animate-pop">
+        class="hidden lb-card rounded-2xl p-5 sm:p-6 border-emerald-500/40 space-y-5 animate-pop">
         <div class="flex flex-wrap items-start justify-between gap-3">
-          <div class="flex items-center gap-3">
+          <div class="flex items-center gap-3.5">
             <div
-              class="w-11 h-11 rounded-xl bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-400 flex items-center justify-center font-bold text-lg shrink-0">
+              class="w-12 h-12 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold text-xl shrink-0">
               📄
             </div>
             <div>
-              <span class="text-xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">Lektion
-                bereit</span>
-              <h3 id="lesson-filename"
-                class="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white break-all">–</h3>
-              <p id="lesson-meta" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">0 Wörter</p>
+              <span class="text-[11px] font-mono-num font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">Lektion bereit</span>
+              <h3 id="lesson-filename" class="text-lg font-bold break-all">–</h3>
+              <p id="lesson-meta" class="text-xs font-mono-num text-slate-500 dark:text-slate-400 mt-0.5">0 Wörter</p>
             </div>
           </div>
           <button onclick="toggleLessonPreview()" id="btn-toggle-preview"
-            class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition">
+            class="text-xs font-semibold px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition">
             Textvorschau anzeigen
           </button>
         </div>
@@ -257,48 +394,73 @@
         <!-- Expandable Text Preview -->
         <div id="lesson-preview-box" class="hidden">
           <pre id="lesson-preview-text"
-            class="text-xs leading-relaxed text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl p-4 max-h-56 overflow-y-auto whitespace-pre-wrap font-sans"></pre>
+            class="text-xs leading-relaxed text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-950 border rounded-xl p-4 max-h-56 overflow-y-auto whitespace-pre-wrap font-sans"></pre>
+        </div>
+
+        <!-- Instant Cache Shortcut Banner (shown if lesson was already generated before) -->
+        <div id="cache-banner"
+          class="hidden p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5">
+            <span class="text-lg">🚀</span>
+            <div>
+              <div class="text-sm font-bold text-emerald-800 dark:text-emerald-300">Gespeichertes 20-Fragen-Quiz gefunden!</div>
+              <div class="text-xs text-emerald-700/80 dark:text-emerald-400/80">Startet in 0 ms (neu gemischt) ohne Wartezeit.</div>
+            </div>
+          </div>
+          <button id="btn-use-cache" onclick="startFromCachedQuiz()"
+            class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-sm transition shrink-0">
+            ⚡ Sofort starten (0 ms)
+          </button>
         </div>
 
         <!-- Quiz Configuration -->
-        <div class="pt-4 border-t border-slate-100 dark:border-slate-800 grid grid-cols-1 md:grid-cols-2 gap-4">
-          <!-- Player Name -->
+        <div class="pt-4 border-t grid grid-cols-1 md:grid-cols-2 gap-4">
           <div class="space-y-1.5">
             <label for="player-name-input"
-              class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              class="block text-xs font-mono-num font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               Spielername
             </label>
             <input id="player-name-input" type="text" maxlength="28" placeholder="Dein Name für die Bestenliste"
-              class="w-full px-4 py-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500 transition" />
+              class="w-full px-4 py-3 rounded-xl bg-slate-50 dark:bg-slate-900/90 border text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500 transition" />
           </div>
 
-          <!-- Shuffle Toggles -->
-          <div
-            class="flex flex-col justify-center gap-3 bg-slate-50 dark:bg-slate-950/70 p-3.5 rounded-xl border border-slate-200/70 dark:border-slate-800">
+          <div class="flex flex-col justify-center gap-3 bg-slate-50/80 dark:bg-slate-900/70 p-3.5 rounded-xl border">
             <label class="flex items-center justify-between cursor-pointer select-none">
-              <span class="text-sm font-semibold text-slate-700 dark:text-slate-200">Fragen zufällig mischen</span>
+              <span class="text-sm font-semibold">Fragen zufällig mischen</span>
               <input id="toggle-shuffle-questions" type="checkbox" checked
                 class="w-5 h-5 accent-indigo-600 rounded cursor-pointer" />
             </label>
             <label class="flex items-center justify-between cursor-pointer select-none">
-              <span class="text-sm font-semibold text-slate-700 dark:text-slate-200">Antworten zufällig mischen</span>
+              <span class="text-sm font-semibold">Antworten zufällig mischen</span>
               <input id="toggle-shuffle-answers" type="checkbox" checked
                 class="w-5 h-5 accent-indigo-600 rounded cursor-pointer" />
             </label>
           </div>
         </div>
 
-        <!-- Start Quiz CTA -->
-        <div class="pt-2">
+        <!-- Start Quiz CTA + Live 4-Batch Telemetry -->
+        <div class="pt-1 space-y-3">
           <button id="btn-generate-start" onclick="generateAndStartQuiz()"
-            class="w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-indigo-600 via-violet-600 to-indigo-600 hover:from-indigo-500 hover:to-violet-500 active:scale-[0.99] text-white font-extrabold text-base shadow-glow transition flex items-center justify-center gap-2.5">
+            class="w-full py-4 px-6 rounded-2xl bg-primary-gradient active:scale-[0.99] text-white font-display font-bold text-base shadow-glow transition flex items-center justify-center gap-2.5">
             <span>⚡</span>
             <span id="btn-generate-label">20-Fragen-Quiz generieren &amp; starten</span>
           </button>
-          <p id="generation-status"
-            class="hidden text-center text-xs font-medium text-indigo-600 dark:text-indigo-400 mt-2.5">
-            KI analysiert deine Lektion und erstellt 20 präzise Lernfragen …
-          </p>
+
+          <!-- Live Parallel Batch Progress -->
+          <div id="generation-pipeline-bar" class="hidden p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/80 border space-y-2.5">
+            <div class="flex items-center justify-between text-xs">
+              <span id="generation-status" class="font-semibold text-indigo-600 dark:text-indigo-400">
+                4 parallele KI-Batches gestartet …
+              </span>
+              <span id="gen-timer-readout" class="font-mono-num font-bold text-slate-500">0.0 s</span>
+            </div>
+            <div class="grid grid-cols-4 gap-2 text-[11px] font-mono-num font-bold">
+              <div id="batch-pill-0" class="px-2 py-1.5 rounded-lg text-center bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-500/20">B1 ⏳</div>
+              <div id="batch-pill-1" class="px-2 py-1.5 rounded-lg text-center bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-500/20">B2 ⏳</div>
+              <div id="batch-pill-2" class="px-2 py-1.5 rounded-lg text-center bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-500/20">B3 ⏳</div>
+              <div id="batch-pill-3" class="px-2 py-1.5 rounded-lg text-center bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-500/20">B4 ⏳</div>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -306,17 +468,15 @@
     <!-- ==================== TAB 2: QUIZ ==================== -->
     <section id="view-quiz" class="tab-view hidden space-y-5 animate-pop">
 
-      <!-- Empty State when no quiz is active -->
-      <div id="quiz-empty-state"
-        class="bg-white dark:bg-slate-900 rounded-2xl p-8 text-center shadow-soft border border-slate-200 dark:border-slate-800">
+      <!-- Empty State -->
+      <div id="quiz-empty-state" class="lb-card rounded-2xl p-10 text-center">
         <div class="text-5xl mb-3">🎯</div>
-        <h2 class="text-xl font-extrabold text-slate-900 dark:text-white">Noch kein Quiz aktiv</h2>
+        <h2 class="text-xl font-bold">Noch kein Quiz aktiv</h2>
         <p class="text-sm text-slate-500 dark:text-slate-400 mt-1 max-w-md mx-auto">
-          Lade zuerst eine PDF- oder Markdown-Lektion (oder nutze die Beispiel-Lektion), um ein 20-Fragen-Quiz zu
-          starten.
+          Lade zuerst eine PDF- oder Markdown-Lektion (oder nutze die Beispiel-Lektion), um dein 20-Fragen-Quiz zu starten.
         </p>
         <button onclick="switchTab('lesson')"
-          class="mt-5 px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm transition shadow-sm">
+          class="mt-5 px-6 py-3 rounded-xl bg-primary-gradient text-white font-bold text-sm transition shadow-glow">
           Zur Lektion wechseln
         </button>
       </div>
@@ -324,33 +484,36 @@
       <!-- Active Quiz Container -->
       <div id="quiz-active-container" class="hidden space-y-4">
         <!-- HUD Bar -->
-        <div
-          class="bg-white dark:bg-slate-900 rounded-2xl p-4 shadow-soft border border-slate-200/80 dark:border-slate-800 space-y-3">
+        <div class="lb-card rounded-2xl p-4 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="flex items-center gap-2">
-              <span id="quiz-progress-label" class="text-sm font-extrabold text-indigo-600 dark:text-indigo-400">Frage 1
-                / 20</span>
+            <div class="flex items-center gap-2 flex-wrap">
+              <span id="quiz-progress-label" class="font-mono-num text-sm font-bold text-indigo-600 dark:text-indigo-400">
+                Frage 1 / 20
+              </span>
               <span id="quiz-topic-badge"
-                class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">Thema</span>
+                class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                Thema
+              </span>
+              <!-- Background Loading Indicator during Sofort-Start -->
+              <span id="quiz-loading-pill"
+                class="hidden inline-flex items-center gap-1.5 text-[11px] font-mono-num font-bold px-2.5 py-0.5 rounded-full bg-purple-500/15 text-purple-600 dark:text-purple-300 border border-purple-500/25">
+                <span class="w-1.5 h-1.5 rounded-full bg-purple-500 animate-ping"></span>
+                <span id="quiz-loading-text">5/20 geladen</span>
+              </span>
             </div>
 
-            <div class="flex items-center gap-2 sm:gap-3 text-xs sm:text-sm font-bold">
-              <!-- Streak / Combo -->
+            <div class="flex items-center gap-2 text-xs sm:text-sm font-mono-num font-bold">
               <div id="quiz-streak-pill"
-                class="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60">
+                class="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/25">
                 <span>🔥</span>
                 <span id="quiz-streak-val">0</span>
-                <span id="quiz-multiplier-val" class="text-[11px] opacity-80 ml-0.5">x1</span>
+                <span id="quiz-multiplier-val" class="text-[11px] opacity-80 ml-0.5">×1</span>
               </div>
-              <!-- Timer -->
-              <div
-                class="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 tabular-nums">
+              <div class="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800">
                 <span>⏱️</span>
                 <span id="quiz-timer-val">00:00</span>
               </div>
-              <!-- Score -->
-              <div
-                class="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 tabular-nums">
+              <div class="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25">
                 <span>🏆</span>
                 <span id="quiz-score-val">0</span>
               </div>
@@ -358,18 +521,14 @@
           </div>
 
           <!-- Progress Bar -->
-          <div class="w-full h-2.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-            <div id="quiz-progress-bar"
-              class="h-full bg-gradient-to-r from-indigo-500 via-violet-500 to-emerald-500 rounded-full transition-all duration-300"
-              style="width: 5%"></div>
+          <div class="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+            <div id="quiz-progress-bar" class="h-full gradient-io rounded-full transition-all duration-300" style="width: 5%"></div>
           </div>
         </div>
 
         <!-- Question Card -->
-        <div id="quiz-question-card"
-          class="bg-white dark:bg-slate-900 rounded-2xl p-5 sm:p-7 shadow-soft border border-slate-200/80 dark:border-slate-800 space-y-5">
-          <h3 id="quiz-question-text"
-            class="text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white leading-snug">
+        <div id="quiz-question-card" class="lb-card rounded-2xl p-5 sm:p-8 space-y-6">
+          <h3 id="quiz-question-text" class="text-xl sm:text-2xl font-display font-bold leading-snug">
             Frage wird geladen …
           </h3>
 
@@ -380,216 +539,186 @@
           <div id="quiz-feedback-box" class="hidden rounded-2xl p-4 border animate-pop">
             <div class="flex items-start justify-between gap-3">
               <div>
-                <p id="quiz-feedback-title" class="font-extrabold text-sm"></p>
+                <p id="quiz-feedback-title" class="font-bold text-sm"></p>
                 <p id="quiz-feedback-explanation" class="text-sm mt-1 leading-relaxed"></p>
               </div>
-              <span id="quiz-points-delta" class="shrink-0 text-xs font-extrabold px-2.5 py-1 rounded-lg"></span>
+              <span id="quiz-points-delta" class="shrink-0 font-mono-num text-xs font-bold px-2.5 py-1 rounded-lg"></span>
             </div>
           </div>
 
           <!-- Next Button -->
           <div id="quiz-next-row" class="hidden pt-1 flex items-center justify-between gap-3">
-            <span class="text-xs text-slate-400 hidden sm:inline">Tipp: Tasten <kbd
-                class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono">1–4</kbd> &amp; <kbd
-                class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono">Enter</kbd></span>
+            <span class="text-xs text-slate-400 hidden sm:inline">
+              Tasten <kbd class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono-num border">1–4</kbd> &amp;
+              <kbd class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono-num border">Enter</kbd>
+            </span>
             <button id="btn-next-question" onclick="nextQuestion()"
-              class="w-full sm:w-auto ml-auto px-6 py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white font-bold text-sm shadow-sm transition">
+              class="w-full sm:w-auto ml-auto px-7 py-3.5 rounded-xl bg-primary-gradient active:scale-[0.98] text-white font-bold text-sm shadow-glow transition">
               Weiter →
             </button>
           </div>
         </div>
       </div>
 
-      <!-- End-of-Quiz Summary (Auswertung) -->
+      <!-- End-of-Quiz Summary -->
       <div id="quiz-summary-container" class="hidden space-y-5 animate-pop">
-        <div
-          class="bg-white dark:bg-slate-900 rounded-2xl p-6 sm:p-8 shadow-soft border border-slate-200/80 dark:border-slate-800 text-center space-y-5">
+        <div class="lb-card rounded-2xl p-6 sm:p-8 text-center space-y-5">
           <div id="summary-emoji" class="text-6xl">🎉</div>
           <div>
-            <span
-              class="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">Auswertung</span>
-            <h2 id="summary-headline" class="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white mt-1">Stark
-              gemacht!</h2>
+            <span class="text-xs font-mono-num font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">Auswertung</span>
+            <h2 id="summary-headline" class="text-2xl sm:text-3xl font-bold mt-1">Stark gemacht!</h2>
             <p id="summary-lesson-title" class="text-sm text-slate-500 dark:text-slate-400 mt-1"></p>
           </div>
 
-          <!-- Key Stats Grid -->
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
-            <div
-              class="bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-100 dark:border-indigo-900 rounded-2xl p-4">
+            <div class="bg-indigo-500/10 border border-indigo-500/20 rounded-2xl p-4">
               <div class="text-xs font-semibold text-indigo-600 dark:text-indigo-300">Gesamtpunktzahl</div>
-              <div id="summary-score" class="text-2xl font-black text-indigo-900 dark:text-white mt-1 tabular-nums">0
-              </div>
+              <div id="summary-score" class="text-2xl font-mono-num font-bold mt-1">0</div>
             </div>
-            <div
-              class="bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-100 dark:border-emerald-900 rounded-2xl p-4">
+            <div class="bg-emerald-500/10 border border-emerald-500/20 rounded-2xl p-4">
               <div class="text-xs font-semibold text-emerald-600 dark:text-emerald-300">Trefferquote</div>
-              <div id="summary-accuracy" class="text-2xl font-black text-emerald-900 dark:text-white mt-1 tabular-nums">
-                0 / 20</div>
+              <div id="summary-accuracy" class="text-2xl font-mono-num font-bold mt-1">0 / 20</div>
             </div>
-            <div
-              class="bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-2xl p-4">
+            <div class="bg-slate-100 dark:bg-slate-800/80 border rounded-2xl p-4">
               <div class="text-xs font-semibold text-slate-600 dark:text-slate-300">Gesamtzeit</div>
-              <div id="summary-total-time" class="text-2xl font-black text-slate-900 dark:text-white mt-1 tabular-nums">
-                00:00</div>
+              <div id="summary-total-time" class="text-2xl font-mono-num font-bold mt-1">00:00</div>
             </div>
-            <div class="bg-amber-50 dark:bg-amber-950/60 border border-amber-100 dark:border-amber-900 rounded-2xl p-4">
+            <div class="bg-amber-500/10 border border-amber-500/20 rounded-2xl p-4">
               <div class="text-xs font-semibold text-amber-700 dark:text-amber-300">Ø Antwortzeit</div>
-              <div id="summary-avg-time" class="text-2xl font-black text-amber-900 dark:text-white mt-1 tabular-nums">
-                0.0 s</div>
+              <div id="summary-avg-time" class="text-2xl font-mono-num font-bold mt-1">0.0 s</div>
             </div>
           </div>
 
-          <div class="flex flex-wrap items-center justify-center gap-3 text-xs font-bold">
-            <span class="px-3 py-1.5 rounded-full bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300">
+          <div class="flex flex-wrap items-center justify-center gap-3 text-xs font-mono-num font-bold">
+            <span class="px-3 py-1.5 rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/25">
               🔥 Längste Serie: <span id="summary-max-streak">0</span>
             </span>
-            <span
-              class="px-3 py-1.5 rounded-full bg-violet-100 dark:bg-violet-950 text-violet-800 dark:text-violet-300">
+            <span class="px-3 py-1.5 rounded-full bg-purple-500/15 text-purple-800 dark:text-purple-300 border border-purple-500/25">
               ★ +<span id="summary-xp-earned">0</span> XP erhalten
             </span>
           </div>
 
-          <!-- Newly Unlocked Badges -->
           <div id="summary-new-badges"
-            class="hidden bg-amber-50/80 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 rounded-2xl p-4 text-left">
-            <h4 class="text-xs font-extrabold uppercase tracking-wider text-amber-700 dark:text-amber-300 mb-2">🎖️ Neue
-              Erfolge freigeschaltet!</h4>
+            class="hidden bg-amber-500/10 border border-amber-500/30 rounded-2xl p-4 text-left">
+            <h4 class="text-xs font-mono-num font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300 mb-2">
+              🎖️ Neue Erfolge freigeschaltet!
+            </h4>
             <div id="summary-new-badges-list" class="flex flex-wrap gap-2"></div>
           </div>
 
-          <!-- Save to Leaderboard Bar -->
-          <div
-            class="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 flex flex-col sm:flex-row items-center gap-3">
+          <div class="bg-slate-50/80 dark:bg-slate-900/80 border rounded-2xl p-4 flex flex-col sm:flex-row items-center gap-3">
             <input id="summary-player-name" type="text" maxlength="28" placeholder="Spielername"
-              class="w-full sm:flex-1 px-4 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              class="w-full sm:flex-1 px-4 py-2.5 rounded-xl bg-white dark:bg-slate-950 border text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500" />
             <button id="btn-save-record" onclick="saveCurrentRecord()"
-              class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm transition shrink-0">
+              class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm transition shrink-0">
               Name in Bestenliste aktualisieren
             </button>
           </div>
 
-          <!-- Action Buttons -->
           <div class="flex flex-col sm:flex-row gap-3 pt-2">
             <button onclick="replayQuizShuffled()"
-              class="flex-1 py-3.5 px-5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-extrabold text-sm shadow-glow transition">
+              class="flex-1 py-3.5 px-5 rounded-xl bg-primary-gradient text-white font-bold text-sm shadow-glow transition">
               🔄 Nochmal spielen (Neu gemischt)
             </button>
             <button onclick="switchTab('lesson')"
-              class="py-3.5 px-5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 font-bold text-sm transition">
+              class="py-3.5 px-5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 font-bold text-sm transition">
               📚 Neue Lektion
             </button>
             <button onclick="switchTab('leaderboard')"
-              class="py-3.5 px-5 rounded-xl bg-amber-100 dark:bg-amber-950/70 hover:bg-amber-200 dark:hover:bg-amber-900/70 text-amber-900 dark:text-amber-200 font-bold text-sm transition">
+              class="py-3.5 px-5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-200 border border-amber-500/25 font-bold text-sm transition">
               🏆 Bestenliste
             </button>
           </div>
         </div>
 
         <!-- Collapsible Review List -->
-        <div
-          class="bg-white dark:bg-slate-900 rounded-2xl shadow-soft border border-slate-200/80 dark:border-slate-800 overflow-hidden">
+        <div class="lb-card rounded-2xl overflow-hidden">
           <button onclick="toggleReviewList()"
-            class="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-slate-50 dark:hover:bg-slate-800/50 transition">
+            class="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition">
             <div>
-              <h3 class="text-base font-extrabold text-slate-900 dark:text-white">Fehler &amp; Antworten überprüfen</h3>
-              <p id="review-subtitle" class="text-xs text-slate-500 dark:text-slate-400">Alle 20 Fragen im Detail
-                ansehen</p>
+              <h3 class="text-base font-bold">Fehler &amp; Antworten überprüfen</h3>
+              <p id="review-subtitle" class="text-xs text-slate-500 dark:text-slate-400">Alle 20 Fragen im Detail ansehen</p>
             </div>
             <span id="review-chevron" class="text-slate-400 font-bold transition-transform">▼</span>
           </button>
-          <div id="review-list-container"
-            class="hidden border-t border-slate-100 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800">
-          </div>
+          <div id="review-list-container" class="hidden border-t divide-y"></div>
         </div>
       </div>
     </section>
 
     <!-- ==================== TAB 3: BESTENLISTE ==================== -->
     <section id="view-leaderboard" class="tab-view hidden space-y-5 animate-pop">
-      <div
-        class="bg-white dark:bg-slate-900 rounded-2xl p-5 sm:p-6 shadow-soft border border-slate-200/80 dark:border-slate-800 space-y-4">
+      <div class="lb-card rounded-2xl p-5 sm:p-6 space-y-4">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h2 class="text-xl font-extrabold text-slate-900 dark:text-white">🏆 Bestenliste &amp; Rekordtabelle</h2>
-            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Vergleiche deine Punktzahlen, Trefferquoten und
-              Antwortzeiten.</p>
+            <h2 class="text-xl font-bold">🏆 Bestenliste &amp; Rekordtabelle</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Vergleiche Punktzahlen, Trefferquoten und Antwortzeiten.
+            </p>
           </div>
           <button onclick="requestClearLeaderboard()"
-            class="self-start sm:self-auto px-3.5 py-2 rounded-xl text-xs font-bold bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/60 border border-rose-200/70 dark:border-rose-900 transition">
+            class="self-start sm:self-auto px-3.5 py-2 rounded-xl text-xs font-bold bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 border border-rose-500/20 transition">
             🗑️ Rekorde löschen
           </button>
         </div>
 
-        <!-- Controls: Sort & Filter -->
-        <div
-          class="flex flex-col md:flex-row md:items-center justify-between gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 pt-3 border-t">
           <div class="flex flex-wrap gap-2">
-            <button data-sort="score" onclick="setLeaderboardSort('score')"
-              class="lb-sort-btn px-3.5 py-2 rounded-xl text-xs font-bold transition">
+            <button data-sort="score" onclick="setLeaderboardSort('score')" class="lb-sort-btn px-3.5 py-2 rounded-xl text-xs font-bold transition">
               Nach Punkten
             </button>
-            <button data-sort="speed" onclick="setLeaderboardSort('speed')"
-              class="lb-sort-btn px-3.5 py-2 rounded-xl text-xs font-bold transition">
+            <button data-sort="speed" onclick="setLeaderboardSort('speed')" class="lb-sort-btn px-3.5 py-2 rounded-xl text-xs font-bold transition">
               Nach Geschwindigkeit
             </button>
-            <button data-sort="date" onclick="setLeaderboardSort('date')"
-              class="lb-sort-btn px-3.5 py-2 rounded-xl text-xs font-bold transition">
+            <button data-sort="date" onclick="setLeaderboardSort('date')" class="lb-sort-btn px-3.5 py-2 rounded-xl text-xs font-bold transition">
               Nach Datum
             </button>
           </div>
 
           <select id="lb-lesson-filter" onchange="renderLeaderboard()"
-            class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-50 dark:bg-slate-900 border focus:outline-none focus:ring-2 focus:ring-indigo-500">
             <option value="ALL">Alle Lektionen</option>
           </select>
         </div>
 
-        <!-- Leaderboard Content -->
         <div id="leaderboard-list" class="space-y-2.5 pt-2"></div>
       </div>
     </section>
 
     <!-- ==================== TAB 4: ERFOLGE ==================== -->
     <section id="view-achievements" class="tab-view hidden space-y-5 animate-pop">
-      <!-- XP & Level Card -->
-      <div
-        class="bg-gradient-to-br from-indigo-900 via-violet-900 to-slate-900 text-white rounded-2xl p-6 shadow-soft space-y-4">
+      <div class="bg-gradient-to-br from-indigo-950 via-indigo-900 to-purple-950 text-white rounded-2xl p-6 shadow-glow space-y-4 border border-indigo-500/30">
         <div class="flex items-center justify-between gap-4">
           <div>
-            <span class="text-xs font-bold uppercase tracking-wider text-indigo-300">Dein Lernrang</span>
-            <h2 id="ach-level-title" class="text-2xl sm:text-3xl font-black mt-0.5">Anfänger</h2>
+            <span class="text-xs font-mono-num font-bold uppercase tracking-wider text-indigo-300">Dein Lernrang</span>
+            <h2 id="ach-level-title" class="text-2xl sm:text-3xl font-bold mt-0.5">Anfänger</h2>
           </div>
           <div class="text-right">
-            <div id="ach-total-xp" class="text-2xl font-black text-amber-300 tabular-nums">0 XP</div>
+            <div id="ach-total-xp" class="text-2xl font-mono-num font-bold text-amber-300">0 XP</div>
             <div id="ach-next-level-hint" class="text-xs text-indigo-200">Noch 500 XP bis Lernender</div>
           </div>
         </div>
         <div class="w-full h-3 bg-white/15 rounded-full overflow-hidden">
-          <div id="ach-xp-bar"
-            class="h-full bg-gradient-to-r from-amber-400 to-emerald-400 rounded-full transition-all duration-500"
-            style="width: 0%"></div>
+          <div id="ach-xp-bar" class="h-full gradient-io rounded-full transition-all duration-500" style="width: 0%"></div>
         </div>
         <div class="grid grid-cols-3 gap-2 pt-1 text-center text-xs">
           <div class="bg-white/10 rounded-xl p-2.5">
             <div class="text-indigo-200">Quizzes</div>
-            <div id="stat-quizzes-played" class="text-lg font-extrabold mt-0.5">0</div>
+            <div id="stat-quizzes-played" class="text-lg font-mono-num font-bold mt-0.5">0</div>
           </div>
           <div class="bg-white/10 rounded-xl p-2.5">
             <div class="text-indigo-200">Richtig</div>
-            <div id="stat-total-correct" class="text-lg font-extrabold mt-0.5">0</div>
+            <div id="stat-total-correct" class="text-lg font-mono-num font-bold mt-0.5">0</div>
           </div>
           <div class="bg-white/10 rounded-xl p-2.5">
             <div class="text-indigo-200">Beste Serie</div>
-            <div id="stat-best-streak" class="text-lg font-extrabold mt-0.5">0</div>
+            <div id="stat-best-streak" class="text-lg font-mono-num font-bold mt-0.5">0</div>
           </div>
         </div>
       </div>
 
-      <!-- Badges Grid -->
-      <div
-        class="bg-white dark:bg-slate-900 rounded-2xl p-5 sm:p-6 shadow-soft border border-slate-200/80 dark:border-slate-800">
-        <h3 class="text-lg font-extrabold text-slate-900 dark:text-white mb-4">🎖️ Abzeichen &amp; Meilensteine</h3>
+      <div class="lb-card rounded-2xl p-5 sm:p-6">
+        <h3 class="text-lg font-bold mb-4">🎖️ Abzeichen &amp; Meilensteine</h3>
         <div id="achievements-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5"></div>
       </div>
     </section>
@@ -597,8 +726,7 @@
   </main>
 
   <!-- Mobile Bottom Navigation Bar (Thumb-First) -->
-  <nav
-    class="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 px-2 py-1.5 shadow-lg">
+  <nav class="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/90 dark:bg-[#060913]/92 backdrop-blur-xl border-t px-2 py-1.5 shadow-lg">
     <div class="grid grid-cols-4 gap-1 max-w-md mx-auto">
       <button data-tab="lesson" onclick="switchTab('lesson')"
         class="nav-tab-mobile flex flex-col items-center justify-center py-2 rounded-xl text-[11px] font-bold transition">

@@ -1,0 +1,1852 @@
+/* =========================================================================
+   1. CONSTANTS, FAST OPENROUTER POOL & GLOBAL STATE
+   ========================================================================= */
+const STORAGE_KEYS = {
+    LEADERBOARD: 'lernblitz_leaderboard_v1',
+    PROFILE: 'lernblitz_profile_v1',
+    SETTINGS: 'lernblitz_settings_v2',
+    QUIZ_CACHE: 'lernblitz_quiz_cache_v2',
+    OPENROUTER_KEY: 'lernblitz_openrouter_key',
+    DASHSCOPE_KEY: 'lernblitz_dashscope_key'
+};
+
+// Fastest free OpenRouter models ordered by low-latency MoE / small active params & German quality
+const OPENROUTER_FAST_MODELS = [
+    'google/gemma-4-26b-a4b-it:free',
+    'nvidia/nemotron-3-nano-30b-a3b:free',
+    'openai/gpt-oss-20b:free',
+    'nvidia/nemotron-nano-9b-v2:free',
+    'google/gemma-4-31b-it:free',
+    'meta-llama/llama-3.3-70b-instruct:free',
+    'meta-llama/llama-3.2-3b-instruct:free'
+];
+
+// Set your OpenRouter key here or enter it once in the UI ("Turbo-Einstellungen")
+const DEFAULT_OPENROUTER_KEY = (typeof window !== 'undefined' && window.__LERNBLITZ_ENV__ && window.__LERNBLITZ_ENV__.OPENROUTER_API_KEY) || '';
+const DEFAULT_DASHSCOPE_KEY = (typeof window !== 'undefined' && window.__LERNBLITZ_ENV__ && window.__LERNBLITZ_ENV__.DASHSCOPE_API_KEY) || '';
+
+const LEVELS = [
+    { name: 'Anfänger', minXp: 0 },
+    { name: 'Lernender', minXp: 500 },
+    { name: 'Kenner', minXp: 1500 },
+    { name: 'Experte', minXp: 3500 },
+    { name: 'Meister', minXp: 7000 },
+    { name: 'Legende', minXp: 12000 }
+];
+
+const BADGE_DEFS = [
+    { id: 'first_finish', icon: '🎯', title: 'Erster Abschluss', desc: 'Schließe dein erstes 20-Fragen-Quiz ab.' },
+    { id: 'blitz_answer', icon: '⚡', title: 'Blitzantwort', desc: 'Beantworte eine Frage in unter 3 Sekunden richtig.' },
+    { id: 'streak_5', icon: '🔥', title: '5er-Serie', desc: 'Erreiche 5 richtige Antworten in Folge.' },
+    { id: 'streak_10', icon: '💥', title: '10er-Serie', desc: 'Erreiche 10 richtige Antworten in Folge.' },
+    { id: 'perfect_20', icon: '👑', title: 'Perfekte 20/20', desc: 'Beantworte alle 20 Fragen fehlerfrei.' },
+    { id: 'knowledge_hunter', icon: '🦉', title: 'Wissensjäger', desc: 'Sammle insgesamt 50 richtige Antworten.' }
+];
+
+let state = {
+    activeTab: 'lesson',
+    lesson: null,           // { filename, text, wordCount, isSample, hash }
+    baseQuestions: [],      // Up to 20 generated questions
+    quiz: null,             // Active quiz session state
+    leaderboardSort: 'score',
+    soundEnabled: true,
+    darkMode: false,
+    provider: 'openrouter', // 'openrouter' | 'qwen' | 'ollama' | 'local'
+    instantStart: true,     // Start immediately once first 5 questions arrive
+    generationInFlight: false,
+    waitingForNextBatch: false,
+    lastSavedRecordId: null
+};
+
+/* =========================================================================
+   2. PWA SETUP & PDF.JS WORKER
+   ========================================================================= */
+function initPWA() {
+    try {
+        const iconUrl = document.getElementById('app-icon').getAttribute('href');
+        const manifest = {
+            name: 'LernBlitz – Gamifizierte Schnelllern-Quiz-PWA',
+            short_name: 'LernBlitz',
+            lang: 'de',
+            start_url: '.',
+            display: 'standalone',
+            background_color: '#030712',
+            theme_color: '#4f46e5',
+            icons: [
+                { src: iconUrl, sizes: '192x192', type: 'image/svg+xml' },
+                { src: iconUrl, sizes: '512x512', type: 'image/svg+xml' }
+            ]
+        };
+        const blob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+        document.getElementById('dynamic-manifest').setAttribute('href', URL.createObjectURL(blob));
+    } catch (e) { }
+
+    if ('serviceWorker' in navigator && window.location.protocol === 'https:') {
+        try {
+            const swCode = `
+              const CACHE = 'lernblitz-v2';
+              self.addEventListener('install', () => self.skipWaiting());
+              self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+              self.addEventListener('fetch', e => {
+                if (e.request.method !== 'GET') return;
+                e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
+              });
+            `;
+            navigator.serviceWorker.register(URL.createObjectURL(new Blob([swCode], { type: 'application/javascript' }))).catch(() => { });
+        } catch (e) { }
+    }
+
+    function updateNetworkPill() {
+        const pill = document.getElementById('network-pill');
+        if (!pill) return;
+        if (navigator.onLine) {
+            pill.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-mono-num font-semibold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25';
+            pill.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>Online';
+        } else {
+            pill.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-mono-num font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/25';
+            pill.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>Offline';
+        }
+    }
+    window.addEventListener('online', updateNetworkPill);
+    window.addEventListener('offline', updateNetworkPill);
+    updateNetworkPill();
+
+    if (window.pdfjsLib) {
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+}
+
+/* =========================================================================
+   3. WEB AUDIO API CHIMES
+   ========================================================================= */
+let audioCtx = null;
+function playChime(type) {
+    if (!state.soundEnabled) return;
+    try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const now = audioCtx.currentTime;
+
+        if (type === 'finish') {
+            [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
+                const o = audioCtx.createOscillator();
+                const g = audioCtx.createGain();
+                o.type = 'sine';
+                o.connect(g);
+                g.connect(audioCtx.destination);
+                const t = now + idx * 0.08;
+                o.frequency.setValueAtTime(freq, t);
+                g.gain.setValueAtTime(0.11, t);
+                g.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+                o.start(t);
+                o.stop(t + 0.3);
+            });
+            return;
+        }
+
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        if (type === 'correct') {
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(523.25, now);
+            osc.frequency.exponentialRampToValueAtTime(783.99, now + 0.11);
+            gain.gain.setValueAtTime(0.13, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.23);
+        } else {
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(240, now);
+            osc.frequency.exponentialRampToValueAtTime(160, now + 0.16);
+            gain.gain.setValueAtTime(0.13, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+        }
+        osc.start(now);
+        osc.stop(now + 0.24);
+    } catch (e) { }
+}
+
+/* =========================================================================
+   4. PERSISTENCE, LESSON CACHE & SETTINGS
+   ========================================================================= */
+function hashText(str) {
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+    }
+    return 'h_' + (h >>> 0).toString(36) + '_' + str.length;
+}
+
+function getCachedQuiz(lessonHash) {
+    try {
+        const cache = JSON.parse(localStorage.getItem(STORAGE_KEYS.QUIZ_CACHE) || '{}');
+        const entry = cache[lessonHash];
+        if (entry && Array.isArray(entry.questions) && entry.questions.length >= 20) {
+            return entry.questions;
+        }
+    } catch (e) { }
+    return null;
+}
+
+function saveCachedQuiz(lessonHash, questions) {
+    if (!lessonHash || !Array.isArray(questions) || questions.length < 20) return;
+    try {
+        const cache = JSON.parse(localStorage.getItem(STORAGE_KEYS.QUIZ_CACHE) || '{}');
+        cache[lessonHash] = { questions: questions.slice(0, 20), savedAt: Date.now() };
+        // Keep max 15 lessons in localStorage
+        const keys = Object.keys(cache).sort((a, b) => (cache[b].savedAt || 0) - (cache[a].savedAt || 0));
+        const trimmed = {};
+        keys.slice(0, 15).forEach(k => { trimmed[k] = cache[k]; });
+        localStorage.setItem(STORAGE_KEYS.QUIZ_CACHE, JSON.stringify(trimmed));
+    } catch (e) { }
+}
+
+function clearQuizCache() {
+    try { localStorage.removeItem(STORAGE_KEYS.QUIZ_CACHE); } catch (e) { }
+    document.getElementById('cache-banner')?.classList.add('hidden');
+    showToast('Quiz-Cache geleert.', 'info');
+}
+
+function loadProfile() {
+    try {
+        const raw = localStorage.getItem(STORAGE_KEYS.PROFILE);
+        if (raw) return JSON.parse(raw);
+    } catch (e) { }
+    return { playerName: 'Lernprofi', xp: 0, quizzesPlayed: 0, totalCorrect: 0, bestStreak: 0, badges: [] };
+}
+
+function saveProfile(profile) {
+    try { localStorage.setItem(STORAGE_KEYS.PROFILE, JSON.stringify(profile)); } catch (e) { }
+    renderHeaderProfile();
+    renderAchievements();
+}
+
+function loadLeaderboard() {
+    try {
+        const raw = localStorage.getItem(STORAGE_KEYS.LEADERBOARD);
+        if (raw) return JSON.parse(raw);
+    } catch (e) { }
+    return [];
+}
+
+function saveLeaderboard(entries) {
+    try { localStorage.setItem(STORAGE_KEYS.LEADERBOARD, JSON.stringify(entries)); } catch (e) { }
+}
+
+function loadSettings() {
+    try {
+        const raw = localStorage.getItem(STORAGE_KEYS.SETTINGS);
+        if (raw) {
+            const s = JSON.parse(raw);
+            state.soundEnabled = s.soundEnabled !== false;
+            state.darkMode = !!s.darkMode;
+            state.provider = s.provider || 'openrouter';
+            state.instantStart = s.instantStart !== false;
+        } else {
+            state.darkMode = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        }
+    } catch (e) { }
+    applyTheme();
+    applySoundIcon();
+}
+
+function saveSettings() {
+    try {
+        localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify({
+            soundEnabled: state.soundEnabled,
+            darkMode: state.darkMode,
+            provider: state.provider,
+            instantStart: state.instantStart
+        }));
+    } catch (e) { }
+}
+
+function toggleTheme() {
+    state.darkMode = !state.darkMode;
+    applyTheme();
+    saveSettings();
+}
+
+function applyTheme() {
+    document.documentElement.classList.toggle('dark', state.darkMode);
+    document.getElementById('theme-icon-sun')?.classList.toggle('hidden', !state.darkMode);
+    document.getElementById('theme-icon-moon')?.classList.toggle('hidden', state.darkMode);
+}
+
+function toggleSound() {
+    state.soundEnabled = !state.soundEnabled;
+    applySoundIcon();
+    saveSettings();
+    showToast(state.soundEnabled ? 'Soundeffekte aktiviert' : 'Soundeffekte stummgeschaltet', 'info');
+}
+
+function applySoundIcon() {
+    document.getElementById('sound-icon-on')?.classList.toggle('hidden', !state.soundEnabled);
+    document.getElementById('sound-icon-off')?.classList.toggle('hidden', state.soundEnabled);
+}
+
+function openSettingsModal() {
+    document.getElementById('settings-provider').value = state.provider;
+    document.getElementById('settings-instant-start').checked = state.instantStart;
+    document.getElementById('settings-openrouter-key').value = localStorage.getItem(STORAGE_KEYS.OPENROUTER_KEY) || DEFAULT_OPENROUTER_KEY;
+    document.getElementById('settings-dashscope-key').value = localStorage.getItem(STORAGE_KEYS.DASHSCOPE_KEY) || DEFAULT_DASHSCOPE_KEY;
+    const resBox = document.getElementById('llm-endpoint-test-results');
+    if (resBox) {
+        resBox.classList.add('hidden');
+        resBox.innerHTML = '';
+    }
+    const m = document.getElementById('settings-modal');
+    m.classList.remove('hidden');
+    m.classList.add('flex');
+}
+
+function closeSettingsModal() {
+    const m = document.getElementById('settings-modal');
+    m.classList.add('hidden');
+    m.classList.remove('flex');
+}
+
+function saveSettingsFromModal() {
+    state.provider = document.getElementById('settings-provider').value;
+    state.instantStart = document.getElementById('settings-instant-start').checked;
+    const orKey = document.getElementById('settings-openrouter-key').value.trim();
+    const dsKey = document.getElementById('settings-dashscope-key').value.trim();
+    if (orKey) localStorage.setItem(STORAGE_KEYS.OPENROUTER_KEY, orKey);
+    else localStorage.removeItem(STORAGE_KEYS.OPENROUTER_KEY);
+    if (dsKey) localStorage.setItem(STORAGE_KEYS.DASHSCOPE_KEY, dsKey);
+    else localStorage.removeItem(STORAGE_KEYS.DASHSCOPE_KEY);
+    saveSettings();
+    closeSettingsModal();
+    showToast('KI-Turbo Einstellungen gespeichert!', 'success');
+}
+
+async function testLlmEndpoints() {
+    const btn = document.getElementById('btn-test-llm-endpoints');
+    const box = document.getElementById('llm-endpoint-test-results');
+    if (!box) return;
+    const orKey = (document.getElementById('settings-openrouter-key')?.value || '').trim() || DEFAULT_OPENROUTER_KEY;
+    const dsKey = (document.getElementById('settings-dashscope-key')?.value || '').trim() || DEFAULT_DASHSCOPE_KEY;
+    if (btn) btn.disabled = true;
+    box.classList.remove('hidden');
+    box.innerHTML = '<div class="text-slate-500">Teste Endpunkte…</div>';
+
+    const probe = async (name, fn) => {
+        const t0 = performance.now();
+        try {
+            const detail = await fn();
+            const ms = Math.round(performance.now() - t0);
+            return `<div class="text-emerald-600 dark:text-emerald-400">✓ ${name}: ${detail} (${ms} ms)</div>`;
+        } catch (err) {
+            const ms = Math.round(performance.now() - t0);
+            return `<div class="text-rose-600 dark:text-rose-400">✗ ${name}: ${err.message} (${ms} ms)</div>`;
+        }
+    };
+
+    const checks = await Promise.all([
+        probe('OpenRouter', async () => {
+            if (!orKey) throw new Error('Kein API-Schlüssel');
+            const r = await fetch('https://openrouter.ai/api/v1/models', {
+                headers: { Authorization: `Bearer ${orKey}` },
+                signal: AbortSignal.timeout(8000),
+            });
+            if (!r.ok) throw new Error(`HTTP ${r.status}`);
+            return 'OK (HTTP 200)';
+        }),
+        probe('DashScope/Qwen', async () => {
+            if (!dsKey) throw new Error('Kein API-Schlüssel');
+            const r = await fetch('https://dashscope-intl.aliyuncs.com/compatible-mode/v1/models', {
+                headers: { Authorization: `Bearer ${dsKey}` },
+                signal: AbortSignal.timeout(8000),
+            });
+            if (!r.ok) throw new Error(`HTTP ${r.status}`);
+            return 'OK (HTTP 200)';
+        }),
+        probe('IONOS Ollama', async () => {
+            const isLocal = window.location.protocol === 'file:' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+            const url = isLocal ? 'https://afastudio.ch/api-ionos-ollama/api/tags' : '/api-ionos-ollama/api/tags';
+            const r = await fetch(url, { signal: AbortSignal.timeout(20000) });
+            if (!r.ok) throw new Error(`HTTP ${r.status}`);
+            const data = await r.json();
+            return `OK (${(data.models || []).length} Modelle)`;
+        }),
+    ]);
+
+    box.innerHTML = checks.join('');
+    if (btn) btn.disabled = false;
+}
+
+async function autoProbeFastestLlm() {
+    const pill = document.getElementById('llm-status-pill');
+    const lamp = document.getElementById('llm-status-lamp');
+    const text = document.getElementById('llm-status-text');
+    const orKey = localStorage.getItem(STORAGE_KEYS.OPENROUTER_KEY) || DEFAULT_OPENROUTER_KEY;
+    const dsKey = localStorage.getItem(STORAGE_KEYS.DASHSCOPE_KEY) || DEFAULT_DASHSCOPE_KEY;
+    const isLocal = window.location.protocol === 'file:' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+    const ollamaUrl = isLocal ? 'https://afastudio.ch/api-ionos-ollama/api/tags' : '/api-ionos-ollama/api/tags';
+
+    const probeOne = async (provider, label, fn) => {
+        const t0 = performance.now();
+        await fn();
+        return { provider, label, ms: Math.round(performance.now() - t0) };
+    };
+
+    const tasks = [];
+    if (orKey) {
+        tasks.push(probeOne('openrouter', 'OpenRouter', async () => {
+            const r = await fetch('https://openrouter.ai/api/v1/models', {
+                headers: { Authorization: `Bearer ${orKey}` },
+                signal: AbortSignal.timeout(8000),
+            });
+            if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        }));
+    }
+    if (dsKey) {
+        tasks.push(probeOne('qwen', 'Qwen', async () => {
+            const r = await fetch('https://dashscope-intl.aliyuncs.com/compatible-mode/v1/models', {
+                headers: { Authorization: `Bearer ${dsKey}` },
+                signal: AbortSignal.timeout(8000),
+            });
+            if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        }));
+    }
+    tasks.push(probeOne('ollama', 'Ollama', async () => {
+        const r = await fetch(ollamaUrl, { signal: AbortSignal.timeout(15000) });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    }));
+
+    const settled = await Promise.allSettled(tasks);
+    const ok = settled
+        .filter((s) => s.status === 'fulfilled')
+        .map((s) => s.value)
+        .sort((a, b) => a.ms - b.ms);
+
+    if (ok.length > 0) {
+        const fastest = ok[0];
+        state.provider = fastest.provider;
+        saveSettings();
+        if (pill && lamp && text) {
+            pill.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-mono-num font-semibold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 transition';
+            lamp.className = 'w-1.5 h-1.5 rounded-full bg-emerald-500';
+            text.textContent = `${fastest.label} · ${fastest.ms}ms`;
+        }
+    } else if (pill && lamp && text) {
+        lamp.className = 'w-1.5 h-1.5 rounded-full bg-amber-500';
+        text.textContent = 'Local';
+    }
+}
+
+/* =========================================================================
+   5. UI UTILITIES (Toast, Confirm Modal, Tabs)
+   ========================================================================= */
+function showToast(message, type = 'info') {
+    const container = document.getElementById('toast-container');
+    if (!container) return;
+    const colors = {
+        info: 'bg-slate-900 dark:bg-slate-800 text-white border-slate-700',
+        success: 'bg-emerald-600 text-white border-emerald-500',
+        error: 'bg-rose-600 text-white border-rose-500',
+        warning: 'bg-amber-400 text-slate-950 border-amber-300'
+    };
+    const el = document.createElement('div');
+    el.className = `pointer-events-auto px-4 py-3 rounded-xl text-xs font-bold shadow-lg border animate-pop ${colors[type] || colors.info}`;
+    el.textContent = message;
+    container.appendChild(el);
+    setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(-6px)';
+        el.style.transition = 'all 0.25s ease';
+        setTimeout(() => el.remove(), 260);
+    }, 3000);
+}
+
+let confirmCallback = null;
+function openConfirmModal(title, message, onConfirm) {
+    document.getElementById('confirm-title').textContent = title;
+    document.getElementById('confirm-message').textContent = message;
+    confirmCallback = onConfirm;
+    const modal = document.getElementById('confirm-modal');
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+}
+
+function closeConfirmModal() {
+    const modal = document.getElementById('confirm-modal');
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+    confirmCallback = null;
+}
+
+function switchTab(tabName) {
+    state.activeTab = tabName;
+    document.querySelectorAll('.tab-view').forEach(el => el.classList.add('hidden'));
+    document.getElementById(`view-${tabName}`)?.classList.remove('hidden');
+
+    document.querySelectorAll('.nav-tab-desktop').forEach(btn => {
+        const isActive = btn.dataset.tab === tabName;
+        btn.className = `nav-tab-desktop flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-sm font-semibold transition ${
+            isActive
+                ? 'bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-300 shadow-sm'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+        }`;
+    });
+
+    document.querySelectorAll('.nav-tab-mobile').forEach(btn => {
+        const isActive = btn.dataset.tab === tabName;
+        btn.className = `nav-tab-mobile flex flex-col items-center justify-center py-2 rounded-xl text-[11px] font-bold transition ${
+            isActive
+                ? 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-300'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+        }`;
+    });
+
+    if (tabName === 'leaderboard') renderLeaderboard();
+    if (tabName === 'achievements') renderAchievements();
+}
+
+/* =========================================================================
+   6. SAMPLE LESSON & FILE UPLOAD (.PDF / .MD)
+   ========================================================================= */
+const SAMPLE_LESSON_MD = `# Schnellkurs: Künstliche Intelligenz & Moderne Software-Architektur
+
+## 1. Grundlagen der Künstlichen Intelligenz
+**Künstliche Intelligenz (KI)** bezeichnet Systeme, die Aufgaben ausführen, für die normalerweise menschliche Intelligenz erforderlich ist. Ein zentrales Teilgebiet ist **Maschinelles Lernen (ML)**, bei dem Algorithmen Muster aus Daten erkennen, statt explizit programmiert zu werden. **Deep Learning** nutzt mehrschichtige künstliche neuronale Netze, um komplexe Daten wie Bilder, Sprache und Text zu verarbeiten.
+
+- **Überwachtes Lernen (Supervised Learning)**: Das Modell lernt anhand von gelabelten Trainingsdaten mit bekannten Ein- und Ausgabepaaren.
+- **Unüberwachtes Lernen (Unsupervised Learning)**: Das Modell entdeckt eigenständig verborgene Strukturen oder Cluster in ungelabelten Daten.
+- **Bestärkendes Lernen (Reinforcement Learning)**: Ein Agent lernt durch Versuch und Irrtum mithilfe von Belohnungen und Strafen in einer Umgebung.
+- **Overfitting (Überanpassung)**: Tritt auf, wenn ein Modell die Trainingsdaten auswendig lernt und bei neuen, unbekannten Daten schlecht generalisiert.
+
+## 2. Große Sprachmodelle (LLMs) & Transformer
+Die moderne Sprach-KI basiert auf der **Transformer-Architektur**, die 2017 vorgestellt wurde. Ihr Herzstück ist der **Self-Attention-Mechanismus**, mit dem das Modell Beziehungen zwischen allen Wörtern eines Satzes parallel gewichten kann.
+
+- **Tokenisierung**: Text wird vor der Verarbeitung in kleinere Einheiten (Tokens) zerlegt, etwa Wörter oder Wortteile.
+- **Kontextfenster (Context Window)**: Die maximale Anzahl an Tokens, die ein Sprachmodell gleichzeitig in einer Anfrage berücksichtigen kann.
+- **Halluzination**: Bezeichnet das Phänomen, dass ein LLM plausibel klingende, aber faktisch falsche Informationen generiert.
+- **RAG (Retrieval-Augmented Generation)**: Kombiniert ein Sprachmodell mit einer externen Wissensdatenbank, um aktuelle und faktentreue Antworten zu liefern.
+- **Temperatur (Temperature)**: Ein Parameter, der die Kreativität bzw. Zufälligkeit der Wortwahl bei der Textgenerierung steuert.
+
+## 3. Moderne Software-Architektur & Web-Apps
+Skalierbare Anwendungen setzen heute häufig auf **Microservices**, bei denen ein System in kleine, unabhängig deploybare Dienste aufgeteilt wird. Im Gegensatz dazu bündelt ein **Monolith** alle Funktionen in einer einzigen ausführbaren Einheit.
+
+- **REST-API**: Ein Architekturstil für Webdienste, der auf zustandslosen HTTP-Anfragen (GET, POST, PUT, DELETE) basiert.
+- **GraphQL**: Eine Abfragesprache für APIs, mit der Clients exakt die benötigten Datenfelder anfordern können.
+- **Containerisierung (Docker)**: Verpackt eine Anwendung samt all ihrer Abhängigkeiten in ein portables, isoliertes Paket.
+- **CI/CD (Continuous Integration / Continuous Deployment)**: Automatisiert das Testen, Bauen und Ausliefern von Software-Änderungen.
+
+## 4. Progressive Web Apps (PWA) & Performance
+Eine **Progressive Web App (PWA)** ist eine Webanwendung, die sich wie eine native App verhält und offline funktionieren kann.
+
+- **Service Worker**: Ein Hintergrundskript im Browser, das Netzwerkanfragen abfängt, Caching steuert und Offline-Fähigkeit ermöglicht.
+- **Web App Manifest**: Eine JSON-Datei, die Name, Icons, Start-URL und Darstellungsmodus einer PWA definiert.
+- **LocalStorage**: Ein browserbasierter Schlüssel-Wert-Speicher, der Daten dauerhaft lokal auf dem Gerät des Nutzers ablegt.
+- **Lazy Loading**: Eine Technik zur Performance-Optimierung, bei der Bilder oder Module erst dann geladen werden, wenn sie wirklich benötigt werden.
+- **Idempotenz**: Eine Eigenschaft von Operationen, bei der mehrfaches Ausführen dasselbe Ergebnis liefert wie einmaliges Ausführen.`;
+
+function loadSampleLesson() {
+    setLoadedLesson('Schnellkurs_KI_und_Architektur.md', SAMPLE_LESSON_MD, true);
+    showToast('Beispiel-Lektion geladen!', 'success');
+}
+
+async function handleFile(file) {
+    const name = file.name || 'Lektion';
+    const lower = name.toLowerCase();
+    const spinner = document.getElementById('upload-spinner');
+
+    if (!lower.endsWith('.pdf') && !lower.endsWith('.md') && !lower.endsWith('.markdown')) {
+        showToast('Bitte nur .PDF- oder .MD-Dateien hochladen.', 'error');
+        return;
+    }
+
+    spinner.classList.remove('hidden');
+    try {
+        const extractedText = (lower.endsWith('.pdf')
+            ? await extractTextFromPDF(file)
+            : await readMarkdownFile(file)).trim();
+
+        if (extractedText.length < 40) {
+            showToast('Die Datei enthält zu wenig lesbaren Text.', 'warning');
+            return;
+        }
+        setLoadedLesson(name, extractedText, false);
+        showToast(`"${name}" geladen!`, 'success');
+    } catch (err) {
+        showToast('Fehler beim Lesen der Datei.', 'error');
+    } finally {
+        spinner.classList.add('hidden');
+    }
+}
+
+function readMarkdownFile(file) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('FileReader error'));
+        reader.readAsText(file, 'UTF-8');
+    });
+}
+
+async function extractTextFromPDF(file) {
+    if (!window.pdfjsLib) throw new Error('PDF.js nicht verfügbar');
+    const arrayBuffer = await file.arrayBuffer();
+    const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+    let fullText = '';
+    for (let i = 1; i <= pdf.numPages; i++) {
+        const page = await pdf.getPage(i);
+        const content = await page.getTextContent();
+        fullText += content.items.map(item => item.str).join(' ') + '\n\n';
+    }
+    return fullText;
+}
+
+function setLoadedLesson(filename, text, isSample) {
+    const words = text.split(/\s+/).filter(Boolean).length;
+    const hash = hashText(text);
+    state.lesson = { filename, text, wordCount: words, isSample, hash };
+
+    document.getElementById('lesson-filename').textContent = filename;
+    document.getElementById('lesson-meta').textContent = `${words.toLocaleString('de-DE')} Wörter • Bereit für 20 Fragen`;
+    document.getElementById('lesson-preview-text').textContent = text;
+    document.getElementById('lesson-loaded-card').classList.remove('hidden');
+
+    // Check instant 0ms local cache
+    const cached = getCachedQuiz(hash);
+    document.getElementById('cache-banner').classList.toggle('hidden', !cached);
+}
+
+function toggleLessonPreview() {
+    const box = document.getElementById('lesson-preview-box');
+    const btn = document.getElementById('btn-toggle-preview');
+    const isHidden = box.classList.toggle('hidden');
+    btn.textContent = isHidden ? 'Textvorschau anzeigen' : 'Textvorschau ausblenden';
+}
+
+function startFromCachedQuiz() {
+    if (!state.lesson) return;
+    const cached = getCachedQuiz(state.lesson.hash);
+    if (!cached) return;
+    persistPlayerNameInput();
+    state.baseQuestions = cached.slice(0, 20);
+    state.generationInFlight = false;
+    startQuizSession(20);
+    showToast('⚡ Aus dem Cache in 0 ms gestartet!', 'success');
+}
+
+function persistPlayerNameInput() {
+    const nameInput = document.getElementById('player-name-input').value.trim();
+    if (!nameInput) return;
+    const profile = loadProfile();
+    profile.playerName = nameInput;
+    saveProfile(profile);
+}
+
+/* =========================================================================
+   7. ULTRA-FAST PARALLEL 4×5 QUIZ ENGINE (OpenRouter + Sofort-Start)
+   ========================================================================= */
+
+/**
+ * Splits lesson text into N balanced chunks on paragraph/sentence boundaries
+ * so each parallel LLM call has a smaller prompt (faster TTFT) and covers
+ * a distinct part of the lesson without duplicate questions.
+ */
+function splitLessonIntoChunks(text, numChunks = 4) {
+    const cleaned = text.replace(/\n{3,}/g, '\n\n').trim().slice(0, 16000);
+    if (cleaned.length < 700) {
+        return Array.from({ length: numChunks }, (_, i) => ({
+            text: cleaned,
+            focusHint: `Schwerpunkt Teil ${i + 1} von ${numChunks} (unterschiedliche Aspekte!)`
+        }));
+    }
+    const chunkSize = Math.ceil(cleaned.length / numChunks);
+    const chunks = [];
+    for (let i = 0; i < numChunks; i++) {
+        const start = Math.max(0, i * chunkSize - 120);
+        const end = Math.min(cleaned.length, (i + 1) * chunkSize + 120);
+        chunks.push({
+            text: cleaned.slice(start, end),
+            focusHint: `Abschnitt ${i + 1}/${numChunks}`
+        });
+    }
+    return chunks;
+}
+
+/**
+ * Compact prompt: short JSON keys cut output tokens by ~38% = ~38% faster generation.
+ */
+function buildCompactPrompt(chunkText, count, focusHint) {
+    return `Erstelle EXAKT ${count} präzise, kurze Multiple-Choice-Fragen (${focusHint}) aus dem Text.
+Sprache: wie der Text (Standard: Deutsch).
+Antworte NUR mit validem JSON ohne Markdown:
+{"q":[{"q":"Frage","o":["A","B","C","D"],"c":0,"e":"1 kurzer Satz Erklärung","t":"Thema"}]}
+Regeln: o hat exakt 4 kurze Antworten, c ist 0-3 (Index der richtigen Antwort), keine Duplikate.
+
+Text:
+"""
+${chunkText}
+"""`;
+}
+
+/**
+ * Tolerant JSON parser: strips <think> blocks, markdown fences, and supports
+ * both compact (q/o/c/e/t) and verbose (question/options/correctIndex/explanation/topic) schemas.
+ */
+function parseQuizJsonPayload(rawText) {
+    if (!rawText) throw new Error('Empty response');
+    let clean = rawText
+        .replace(/<think>[\s\S]*?<\/think>/gi, '')
+        .replace(/```json\s*/gi, '')
+        .replace(/```\s*/g, '')
+        .trim();
+
+    let parsed;
+    try {
+        parsed = JSON.parse(clean);
+    } catch {
+        const objMatch = clean.match(/\{[\s\S]*\}/);
+        const arrMatch = clean.match(/\[[\s\S]*\]/);
+        if (objMatch) parsed = JSON.parse(objMatch[0]);
+        else if (arrMatch) parsed = JSON.parse(arrMatch[0]);
+        else throw new Error('No JSON found in LLM response');
+    }
+
+    const rawList = Array.isArray(parsed)
+        ? parsed
+        : (Array.isArray(parsed.q) ? parsed.q : (Array.isArray(parsed.questions) ? parsed.questions : []));
+
+    return rawList
+        .map(item => {
+            if (!item || typeof item !== 'object') return null;
+            const question = (item.q || item.question || '').toString().trim();
+            const options = Array.isArray(item.o) ? item.o : (Array.isArray(item.options) ? item.options : null);
+            const rawIdx = item.c !== undefined ? item.c : item.correctIndex;
+            const correctIndex = Number(rawIdx);
+            const explanation = (item.e || item.explanation || 'Gut gemerkt!').toString().trim();
+            const topic = (item.t || item.topic || 'Lektion').toString().trim().slice(0, 28);
+
+            if (!question || !options || options.length !== 4 || Number.isNaN(correctIndex) || correctIndex < 0 || correctIndex > 3) {
+                return null;
+            }
+            return {
+                question,
+                options: options.map(x => String(x).trim()),
+                correctIndex,
+                explanation,
+                topic
+            };
+        })
+        .filter(Boolean);
+}
+
+/**
+ * Single fast OpenRouter batch call with per-request timeout and automatic model failover.
+ */
+async function fetchOpenRouterBatch(chunkText, count, focusHint, batchIdx, apiKey) {
+    // Rotate starting model per batch so 4 parallel requests hit 4 different free models simultaneously
+    const rotatedModels = [
+        ...OPENROUTER_FAST_MODELS.slice(batchIdx % 4),
+        ...OPENROUTER_FAST_MODELS.slice(0, batchIdx % 4)
+    ];
+
+    const prompt = buildCompactPrompt(chunkText, count, focusHint);
+    let lastError = null;
+
+    for (const model of rotatedModels.slice(0, 3)) {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 14000);
+        try {
+            const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+                method: 'POST',
+                signal: controller.signal,
+                headers: {
+                    'Authorization': `Bearer ${apiKey}`,
+                    'Content-Type': 'application/json',
+                    'HTTP-Referer': window.location.origin || 'https://afa-studio.ch',
+                    'X-Title': 'LernBlitz PWA'
+                },
+                body: JSON.stringify({
+                    model,
+                    temperature: 0.25,
+                    max_tokens: 1100,
+                    messages: [
+                        { role: 'system', content: 'Du bist ein schneller Quiz-Generator. Antworte ausschließlich mit kompaktem, validem JSON.' },
+                        { role: 'user', content: prompt }
+                    ]
+                })
+            });
+            clearTimeout(timeoutId);
+            if (!res.ok) throw new Error(`HTTP ${res.status} (${model})`);
+            const data = await res.json();
+            const content = data?.choices?.[0]?.message?.content;
+            const parsed = parseQuizJsonPayload(content);
+            if (parsed.length >= Math.min(3, count)) {
+                return { questions: parsed.slice(0, count), model };
+            }
+            throw new Error(`Too few valid questions (${parsed.length}) from ${model}`);
+        } catch (err) {
+            clearTimeout(timeoutId);
+            lastError = err;
+            console.warn(`[LernBlitz B${batchIdx + 1}] ${model} failed:`, err.message);
+        }
+    }
+    throw lastError || new Error('OpenRouter batch failed');
+}
+
+/**
+ * Parallel Qwen-Plus batch call (DashScope).
+ */
+async function fetchQwenBatch(chunkText, count, focusHint, apiKey) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 16000);
+    try {
+        const res = await fetch('https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions', {
+            method: 'POST',
+            signal: controller.signal,
+            headers: {
+                'Authorization': `Bearer ${apiKey}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                model: 'qwen-plus',
+                temperature: 0.25,
+                max_tokens: 1600,
+                response_format: { type: 'json_object' },
+                messages: [
+                    { role: 'system', content: 'Du bist ein schneller Quiz-Generator. Antworte ausschließlich mit validem JSON.' },
+                    { role: 'user', content: buildCompactPrompt(chunkText, count, focusHint) }
+                ]
+            })
+        });
+        clearTimeout(timeoutId);
+        if (!res.ok) throw new Error('Qwen HTTP ' + res.status);
+        const data = await res.json();
+        const parsed = parseQuizJsonPayload(data?.choices?.[0]?.message?.content);
+        if (parsed.length >= Math.min(3, count)) return { questions: parsed.slice(0, count), model: 'qwen-plus' };
+        throw new Error('Too few questions from Qwen');
+    } catch (err) {
+        clearTimeout(timeoutId);
+        throw err;
+    }
+}
+
+/**
+ * IONOS Ollama fallback (compact batch).
+ */
+async function fetchOllamaBatch(chunkText, count, focusHint) {
+    const baseUrl = '/api-ionos-ollama';
+    const tagsRes = await fetch(`${baseUrl}/api/tags`);
+    if (!tagsRes.ok) throw new Error('Ollama unreachable');
+    const models = (await tagsRes.json())?.models || [];
+    if (!models.length) throw new Error('No Ollama models');
+    const modelName = localStorage.getItem('lernblitz_ollama_model') || models[0].name;
+
+    const res = await fetch(`${baseUrl}/api/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            model: modelName,
+            stream: false,
+            format: 'json',
+            messages: [
+                { role: 'system', content: 'Antworte nur mit kompaktem JSON.' },
+                { role: 'user', content: buildCompactPrompt(chunkText, count, focusHint) }
+            ]
+        })
+    });
+    if (!res.ok) throw new Error('Ollama HTTP ' + res.status);
+    const data = await res.json();
+    const parsed = parseQuizJsonPayload(data?.message?.content);
+    if (parsed.length >= 3) return { questions: parsed.slice(0, count), model: modelName };
+    throw new Error('Invalid Ollama payload');
+}
+
+function updateBatchPill(idx, status) {
+    const el = document.getElementById(`batch-pill-${idx}`);
+    if (!el) return;
+    if (status === 'loading') {
+        el.className = 'px-2 py-1.5 rounded-lg text-center bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-500/20 animate-pulse';
+        el.textContent = `B${idx + 1} ⏳`;
+    } else if (status === 'done') {
+        el.className = 'px-2 py-1.5 rounded-lg text-center bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30';
+        el.textContent = `B${idx + 1} ✓`;
+    } else {
+        el.className = 'px-2 py-1.5 rounded-lg text-center bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30';
+        el.textContent = `B${idx + 1} ⚡`;
+    }
+}
+
+async function generateAndStartQuiz() {
+    if (!state.lesson) {
+        showToast('Bitte lade zuerst eine Lektion.', 'warning');
+        return;
+    }
+
+    persistPlayerNameInput();
+
+    const btn = document.getElementById('btn-generate-start');
+    const label = document.getElementById('btn-generate-label');
+    const pipeBar = document.getElementById('generation-pipeline-bar');
+    const statusEl = document.getElementById('generation-status');
+    const timerEl = document.getElementById('gen-timer-readout');
+
+    // Instant local mode selected or offline
+    if (state.provider === 'local' || !navigator.onLine) {
+        state.baseQuestions = generateQuestionsLocally(state.lesson.text);
+        state.generationInFlight = false;
+        startQuizSession(20);
+        showToast('⚡ Lokales 20-Fragen-Quiz sofort gestartet!', 'info');
+        return;
+    }
+
+    const openRouterKey = localStorage.getItem(STORAGE_KEYS.OPENROUTER_KEY) || DEFAULT_OPENROUTER_KEY;
+    const dashScopeKey = localStorage.getItem(STORAGE_KEYS.DASHSCOPE_KEY) || DEFAULT_DASHSCOPE_KEY;
+
+    if (state.provider === 'openrouter' && !openRouterKey) {
+        showToast('Bitte OpenRouter API-Key in den Turbo-Einstellungen hinterlegen!', 'warning');
+        openSettingsModal();
+        return;
+    }
+
+    btn.disabled = true;
+    btn.classList.add('opacity-75', 'cursor-wait');
+    label.textContent = 'Turbo-Generierung läuft …';
+    pipeBar.classList.remove('hidden');
+    statusEl.textContent = '4 parallele KI-Batches (je 5 Fragen) gestartet …';
+
+    const genStartMs = performance.now();
+    const genTimerInterval = setInterval(() => {
+        timerEl.textContent = `${((performance.now() - genStartMs) / 1000).toFixed(1)} s`;
+    }, 100);
+
+    for (let i = 0; i < 4; i++) updateBatchPill(i, 'loading');
+
+    const chunks = splitLessonIntoChunks(state.lesson.text, 4);
+    const shuffleChunks = document.getElementById('toggle-shuffle-questions').checked;
+    const orderedChunks = shuffleChunks ? shuffleArray(chunks) : chunks;
+
+    state.baseQuestions = [];
+    state.generationInFlight = true;
+    state.waitingForNextBatch = false;
+    let quizLaunched = false;
+
+    const handleBatchSuccess = (batchIdx, questions, modelUsed) => {
+        updateBatchPill(batchIdx, 'done');
+        // Deduplicate by normalized question prefix
+        const existingKeys = new Set(state.baseQuestions.map(q => q.question.toLowerCase().slice(0, 48)));
+        const fresh = questions.filter(q => !existingKeys.has(q.question.toLowerCase().slice(0, 48)));
+        state.baseQuestions.push(...fresh);
+
+        const elapsed = ((performance.now() - genStartMs) / 1000).toFixed(1);
+        statusEl.textContent = `${state.baseQuestions.length}/20 Fragen bereit (${elapsed} s)`;
+
+        if (!quizLaunched && state.instantStart && state.baseQuestions.length >= 5) {
+            quizLaunched = true;
+            startQuizSession(20);
+            updateQuizLoadingPill();
+            showToast(`⚡ Sofort-Start nach ${elapsed} s! Rest lädt im Hintergrund …`, 'success');
+        } else if (quizLaunched) {
+            appendQuestionsToActiveQuiz(fresh);
+        }
+    };
+
+    const runSingleBatch = async (chunk, idx) => {
+        try {
+            if (state.provider === 'openrouter' && openRouterKey) {
+                const res = await fetchOpenRouterBatch(chunk.text, 5, chunk.focusHint, idx, openRouterKey);
+                handleBatchSuccess(idx, res.questions, res.model);
+                return;
+            }
+            if (state.provider === 'qwen' && dashScopeKey) {
+                const res = await fetchQwenBatch(chunk.text, 5, chunk.focusHint, dashScopeKey);
+                handleBatchSuccess(idx, res.questions, res.model);
+                return;
+            }
+            if (state.provider === 'ollama') {
+                const res = await fetchOllamaBatch(chunk.text, 5, chunk.focusHint);
+                handleBatchSuccess(idx, res.questions, res.model);
+                return;
+            }
+            throw new Error('No configured provider key');
+        } catch (err) {
+            // Secondary cross-provider fallback
+            try {
+                if (state.provider !== 'openrouter' && openRouterKey) {
+                    const res = await fetchOpenRouterBatch(chunk.text, 5, chunk.focusHint, idx, openRouterKey);
+                    handleBatchSuccess(idx, res.questions, res.model);
+                    return;
+                }
+                if (state.provider !== 'qwen' && dashScopeKey) {
+                    const res = await fetchQwenBatch(chunk.text, 5, chunk.focusHint, dashScopeKey);
+                    handleBatchSuccess(idx, res.questions, res.model);
+                    return;
+                }
+            } catch { }
+            updateBatchPill(idx, 'fallback');
+        }
+    };
+
+    // Fire all 4 batches concurrently!
+    await Promise.allSettled(orderedChunks.map((chunk, idx) => runSingleBatch(chunk, idx)));
+
+    // Guarantee exactly 20 questions (top up locally if a batch failed)
+    if (state.baseQuestions.length < 20) {
+        const localFallback = generateQuestionsLocally(state.lesson.text);
+        const existingKeys = new Set(state.baseQuestions.map(q => q.question.toLowerCase().slice(0, 48)));
+        const filler = localFallback.filter(q => !existingKeys.has(q.question.toLowerCase().slice(0, 48)));
+        const needed = 20 - state.baseQuestions.length;
+        const added = filler.slice(0, needed);
+        state.baseQuestions.push(...added);
+        if (quizLaunched && added.length > 0) {
+            appendQuestionsToActiveQuiz(added);
+        }
+    }
+
+    state.baseQuestions = state.baseQuestions.slice(0, 20);
+    state.generationInFlight = false;
+    saveCachedQuiz(state.lesson.hash, state.baseQuestions);
+    document.getElementById('cache-banner')?.classList.remove('hidden');
+
+    clearInterval(genTimerInterval);
+    const totalElapsed = ((performance.now() - genStartMs) / 1000).toFixed(1);
+
+    btn.disabled = false;
+    btn.classList.remove('opacity-75', 'cursor-wait');
+    label.textContent = '20-Fragen-Quiz generieren & starten';
+    pipeBar.classList.add('hidden');
+
+    if (!quizLaunched) {
+        startQuizSession(20);
+        showToast(`⚡ Alle 20 Fragen in ${totalElapsed} s generiert!`, 'success');
+    } else {
+        updateQuizLoadingPill();
+        if (state.waitingForNextBatch) {
+            state.waitingForNextBatch = false;
+            nextQuestion();
+        }
+    }
+}
+
+/**
+ * Smart offline/local fallback generator (0 ms)
+ */
+function generateQuestionsLocally(text) {
+    const items = [];
+    const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    let currentTopic = 'Lektion';
+
+    const definitions = [];
+    for (const line of lines) {
+        if (/^#{1,3}\s+/.test(line)) {
+            currentTopic = line.replace(/^#{1,3}\s+/, '').replace(/^\d+\.\s*/, '').trim().slice(0, 28);
+            continue;
+        }
+        const cleanLine = line.replace(/^[-*•]\s+/, '');
+        const colonMatch = cleanLine.match(/^\*{0,2}([^:*]{2,65})\*{0,2}\s*:\s*(.{18,})$/);
+        if (colonMatch) {
+            definitions.push({
+                term: colonMatch[1].replace(/\*\*/g, '').trim(),
+                def: colonMatch[2].replace(/\*\*/g, '').trim(),
+                topic: currentTopic
+            });
+        }
+    }
+
+    const allDefs = definitions.map(d => d.def);
+    const allTerms = definitions.map(d => d.term);
+
+    definitions.forEach((entry, idx) => {
+        const distractors = shuffleArray(allDefs.filter((_, i) => i !== idx)).slice(0, 3);
+        while (distractors.length < 3) distractors.push('Ein nicht in dieser Lektion definierter Fachbegriff.');
+        items.push({
+            question: `Was beschreibt der Begriff „${entry.term}“ am treffendsten?`,
+            options: [entry.def, ...distractors],
+            correctIndex: 0,
+            explanation: `${entry.term}: ${entry.def}`,
+            topic: entry.topic
+        });
+
+        if (definitions.length >= 4) {
+            const termDistractors = shuffleArray(allTerms.filter((_, i) => i !== idx)).slice(0, 3);
+            items.push({
+                question: `Welcher Begriff passt zu folgender Beschreibung: „${entry.def}“?`,
+                options: [entry.term, ...termDistractors],
+                correctIndex: 0,
+                explanation: `Gesucht war „${entry.term}“.`,
+                topic: entry.topic
+            });
+        }
+    });
+
+    const sentences = text
+        .replace(/^#{1,6}\s+.*$/gm, '')
+        .split(/(?<=[.!?])\s+/)
+        .map(s => s.replace(/\s+/g, ' ').trim())
+        .filter(s => s.length >= 45 && s.length <= 240);
+
+    const keywordPool = new Set(allTerms);
+    sentences.forEach(s => {
+        const matches = s.match(/\*\*([^*]{3,40})\*\*/g);
+        if (matches) matches.forEach(m => keywordPool.add(m.replace(/\*\*/g, '').trim()));
+    });
+    (text.match(/\b[A-ZÄÖÜ][a-zäöüßA-ZÄÖÜ-]{4,}\b/g) || []).forEach(w => keywordPool.add(w));
+    const poolArr = Array.from(keywordPool);
+
+    for (const s of sentences) {
+        if (items.length >= 24) break;
+        const boldMatch = s.match(/\*\*([^*]{3,40})\*\*/);
+        let target = boldMatch ? boldMatch[1].trim() : null;
+        if (!target) {
+            const candidates = s.match(/\b[A-ZÄÖÜ][a-zäöüßA-ZÄÖÜ-]{5,}\b/g);
+            if (candidates?.length) target = candidates[Math.floor(candidates.length / 2)];
+        }
+        if (!target) continue;
+        const cleanSentence = s.replace(/\*\*/g, '');
+        const blanked = cleanSentence.replace(target, '________');
+        if (blanked === cleanSentence) continue;
+        const distractors = shuffleArray(poolArr.filter(w => w.toLowerCase() !== target.toLowerCase())).slice(0, 3);
+        while (distractors.length < 3) distractors.push(`Konzept ${distractors.length + 1}`);
+        items.push({
+            question: `Ergänze die Lücke aus der Lektion: „${blanked}“`,
+            options: [target, ...distractors],
+            correctIndex: 0,
+            explanation: cleanSentence,
+            topic: 'Textverständnis'
+        });
+    }
+
+    const result = shuffleArray(items).slice(0, 20);
+    let padIdx = 1;
+    while (result.length < 20) {
+        const base = result[result.length % Math.max(1, result.length)];
+        if (base) {
+            result.push({ ...base, question: `(Wiederholung #${padIdx++}) ${base.question}` });
+        } else {
+            result.push({
+                question: `Lernfrage #${result.length + 1}: Welche Aussage trifft auf deine geladene Lektion zu?`,
+                options: [
+                    'Sie enthält strukturierte Kernkonzepte zum schnellen Wiederholen.',
+                    'Sie enthält ausschließlich leere Seiten.',
+                    'Sie kann nicht als Quiz gelernt werden.',
+                    'Sie besteht nur aus zufälligen Zahlen.'
+                ],
+                correctIndex: 0,
+                explanation: 'Aktives Abrufen festigt Lerninhalte besonders effektiv.',
+                topic: 'Lernmethode'
+            });
+        }
+    }
+    return result.slice(0, 20);
+}
+
+function shuffleArray(arr) {
+    const copy = [...arr];
+    for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return copy;
+}
+
+/* =========================================================================
+   8. GAMIFIED 20-QUESTION QUIZ ENGINE (Supports Progressive Appending)
+   ========================================================================= */
+let timerInterval = null;
+
+function prepareQuestionItem(q, shuffleA) {
+    const indexedOptions = q.options.map((text, idx) => ({ text, isCorrect: idx === q.correctIndex }));
+    const finalOpts = shuffleA ? shuffleArray(indexedOptions) : indexedOptions;
+    return {
+        question: q.question,
+        options: finalOpts.map(o => o.text),
+        correctIndex: finalOpts.findIndex(o => o.isCorrect),
+        explanation: q.explanation || 'Gut gemerkt!',
+        topic: q.topic || 'Allgemein'
+    };
+}
+
+function startQuizSession(expectedTotal = 20) {
+    const shuffleQ = document.getElementById('toggle-shuffle-questions').checked;
+    const shuffleA = document.getElementById('toggle-shuffle-answers').checked;
+
+    let prepared = state.baseQuestions.map(q => prepareQuestionItem(q, shuffleA));
+    if (shuffleQ) prepared = shuffleArray(prepared);
+
+    state.quiz = {
+        questions: prepared,
+        expectedTotal,
+        shuffleQ,
+        shuffleA,
+        currentIndex: 0,
+        score: 0,
+        correctCount: 0,
+        streak: 0,
+        maxStreak: 0,
+        startTime: Date.now(),
+        questionStartTime: Date.now(),
+        answers: [],
+        answeredCurrent: false,
+        blitzUnlockedInRun: false
+    };
+
+    state.lastSavedRecordId = null;
+
+    document.getElementById('quiz-empty-state').classList.add('hidden');
+    document.getElementById('quiz-summary-container').classList.add('hidden');
+    document.getElementById('quiz-active-container').classList.remove('hidden');
+
+    switchTab('quiz');
+    startLiveTimer();
+    renderCurrentQuestion();
+    updateQuizLoadingPill();
+}
+
+function appendQuestionsToActiveQuiz(newRawQuestions) {
+    const qz = state.quiz;
+    if (!qz || !newRawQuestions.length) return;
+
+    const prepared = newRawQuestions.map(q => prepareQuestionItem(q, qz.shuffleA));
+    const roomLeft = Math.max(0, qz.expectedTotal - qz.questions.length);
+    if (roomLeft <= 0) return;
+
+    const toAdd = prepared.slice(0, roomLeft);
+    // Keep played + current question intact, shuffle only the unplayed tail if shuffleQ is on
+    const playedAndCurrent = qz.questions.slice(0, qz.currentIndex + 1);
+    let unplayedTail = [...qz.questions.slice(qz.currentIndex + 1), ...toAdd];
+    if (qz.shuffleQ) unplayedTail = shuffleArray(unplayedTail);
+    qz.questions = [...playedAndCurrent, ...unplayedTail];
+
+    updateQuizLoadingPill();
+
+    // If user already tapped "Weiter" while waiting for the next batch, advance immediately
+    if (state.waitingForNextBatch && qz.currentIndex < qz.questions.length - 1) {
+        state.waitingForNextBatch = false;
+        nextQuestion();
+    }
+}
+
+function updateQuizLoadingPill() {
+    const pill = document.getElementById('quiz-loading-pill');
+    const txt = document.getElementById('quiz-loading-text');
+    if (!pill || !state.quiz) return;
+    if (state.generationInFlight && state.quiz.questions.length < state.quiz.expectedTotal) {
+        pill.classList.remove('hidden');
+        txt.textContent = `${state.quiz.questions.length}/${state.quiz.expectedTotal} geladen`;
+    } else {
+        pill.classList.add('hidden');
+    }
+}
+
+function replayQuizShuffled() {
+    if (!state.baseQuestions || state.baseQuestions.length < 20) {
+        switchTab('lesson');
+        return;
+    }
+    document.getElementById('toggle-shuffle-questions').checked = true;
+    document.getElementById('toggle-shuffle-answers').checked = true;
+    startQuizSession(20);
+    showToast('Quiz neu gemischt – viel Erfolg!', 'info');
+}
+
+function startLiveTimer() {
+    stopLiveTimer();
+    timerInterval = setInterval(() => {
+        if (!state.quiz) return;
+        const elapsedSec = Math.floor((Date.now() - state.quiz.startTime) / 1000);
+        document.getElementById('quiz-timer-val').textContent = formatTime(elapsedSec);
+    }, 250);
+}
+
+function stopLiveTimer() {
+    if (timerInterval) {
+        clearInterval(timerInterval);
+        timerInterval = null;
+    }
+}
+
+function formatTime(totalSeconds) {
+    const m = Math.floor(totalSeconds / 60);
+    const s = Math.floor(totalSeconds % 60);
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+function getComboMultiplier(streak) {
+    if (streak >= 10) return 3;
+    if (streak >= 5) return 2;
+    if (streak >= 3) return 1.5;
+    return 1;
+}
+
+function renderCurrentQuestion() {
+    const qz = state.quiz;
+    const q = qz.questions[qz.currentIndex];
+    if (!q) return;
+
+    qz.answeredCurrent = false;
+    qz.questionStartTime = Date.now();
+
+    const totalDisplay = Math.max(qz.expectedTotal, qz.questions.length);
+    document.getElementById('quiz-progress-label').textContent = `Frage ${qz.currentIndex + 1} / ${totalDisplay}`;
+    document.getElementById('quiz-topic-badge').textContent = q.topic;
+    document.getElementById('quiz-score-val').textContent = qz.score.toLocaleString('de-DE');
+    document.getElementById('quiz-streak-val').textContent = qz.streak;
+    document.getElementById('quiz-multiplier-val').textContent = `×${getComboMultiplier(qz.streak)}`;
+    document.getElementById('quiz-progress-bar').style.width = `${((qz.currentIndex + 1) / totalDisplay) * 100}%`;
+
+    document.getElementById('quiz-question-text').textContent = q.question;
+    document.getElementById('quiz-feedback-box').classList.add('hidden');
+    document.getElementById('quiz-next-row').classList.add('hidden');
+
+    const grid = document.getElementById('quiz-options-grid');
+    grid.innerHTML = '';
+    const letters = ['A', 'B', 'C', 'D'];
+
+    q.options.forEach((optText, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.dataset.idx = idx;
+        btn.className = 'quiz-opt-btn w-full text-left p-4 rounded-2xl border-2 border-slate-200/90 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 hover:border-indigo-500 hover:bg-indigo-50/40 dark:hover:bg-indigo-950/30 active:scale-[0.99] flex items-start gap-3.5';
+        btn.innerHTML = `
+          <span class="w-8 h-8 rounded-xl bg-white dark:bg-slate-800 border font-mono-num font-bold text-sm flex items-center justify-center shrink-0 mt-0.5">
+            ${letters[idx]}
+          </span>
+          <span class="text-sm sm:text-base font-medium leading-snug pt-1">${escapeHtml(optText)}</span>
+        `;
+        btn.addEventListener('click', () => selectAnswer(idx));
+        grid.appendChild(btn);
+    });
+}
+
+function selectAnswer(selectedIdx) {
+    const qz = state.quiz;
+    if (!qz || qz.answeredCurrent) return;
+    qz.answeredCurrent = true;
+
+    const q = qz.questions[qz.currentIndex];
+    const elapsedSec = Math.max(0.1, (Date.now() - qz.questionStartTime) / 1000);
+    const isCorrect = selectedIdx === q.correctIndex;
+
+    let pointsEarned = 0;
+    if (isCorrect) {
+        qz.correctCount++;
+        qz.streak++;
+        if (qz.streak > qz.maxStreak) qz.maxStreak = qz.streak;
+        if (elapsedSec < 3.0) qz.blitzUnlockedInRun = true;
+
+        const speedBonus = Math.max(0, Math.round((15 - elapsedSec) * 5));
+        pointsEarned = Math.round((100 + speedBonus) * getComboMultiplier(qz.streak));
+        qz.score += pointsEarned;
+        playChime('correct');
+    } else {
+        qz.streak = 0;
+        playChime('wrong');
+    }
+
+    qz.answers.push({
+        question: q.question,
+        options: q.options,
+        correctIndex: q.correctIndex,
+        selectedIndex: selectedIdx,
+        isCorrect,
+        timeSec: Number(elapsedSec.toFixed(1)),
+        pointsEarned,
+        explanation: q.explanation
+    });
+
+    document.getElementById('quiz-score-val').textContent = qz.score.toLocaleString('de-DE');
+    document.getElementById('quiz-streak-val').textContent = qz.streak;
+    document.getElementById('quiz-multiplier-val').textContent = `×${getComboMultiplier(qz.streak)}`;
+
+    document.querySelectorAll('.quiz-opt-btn').forEach((btn, idx) => {
+        btn.disabled = true;
+        if (idx === q.correctIndex) {
+            btn.className = 'quiz-opt-btn w-full text-left p-4 rounded-2xl border-2 border-emerald-500 bg-emerald-500/15 flex items-start gap-3.5';
+        } else if (idx === selectedIdx && !isCorrect) {
+            btn.className = 'quiz-opt-btn w-full text-left p-4 rounded-2xl border-2 border-rose-500 bg-rose-500/15 animate-shake flex items-start gap-3.5';
+        } else {
+            btn.classList.add('opacity-45');
+        }
+    });
+
+    const fbBox = document.getElementById('quiz-feedback-box');
+    const fbTitle = document.getElementById('quiz-feedback-title');
+    const fbExp = document.getElementById('quiz-feedback-explanation');
+    const fbDelta = document.getElementById('quiz-points-delta');
+
+    fbBox.classList.remove('hidden');
+    if (isCorrect) {
+        fbBox.className = 'rounded-2xl p-4 border animate-pop bg-emerald-500/10 border-emerald-500/30 text-emerald-900 dark:text-emerald-100';
+        fbTitle.textContent = `✓ Richtig! (${elapsedSec.toFixed(1)} s)`;
+        fbDelta.className = 'shrink-0 font-mono-num text-xs font-bold px-2.5 py-1 rounded-lg bg-emerald-600 text-white';
+        fbDelta.textContent = `+${pointsEarned} Pkt`;
+    } else {
+        fbBox.className = 'rounded-2xl p-4 border animate-pop bg-rose-500/10 border-rose-500/30 text-rose-900 dark:text-rose-100';
+        fbTitle.textContent = `✕ Leider falsch (${elapsedSec.toFixed(1)} s)`;
+        fbDelta.className = 'shrink-0 font-mono-num text-xs font-bold px-2.5 py-1 rounded-lg bg-rose-600 text-white';
+        fbDelta.textContent = `Serie zurückgesetzt`;
+    }
+    fbExp.textContent = q.explanation;
+
+    const nextBtn = document.getElementById('btn-next-question');
+    const isLast = !state.generationInFlight && qz.currentIndex >= qz.questions.length - 1;
+    nextBtn.disabled = false;
+    nextBtn.textContent = isLast ? 'Auswertung anzeigen →' : 'Weiter →';
+    document.getElementById('quiz-next-row').classList.remove('hidden');
+}
+
+function nextQuestion() {
+    const qz = state.quiz;
+    if (!qz || !qz.answeredCurrent) return;
+
+    if (qz.currentIndex < qz.questions.length - 1) {
+        qz.currentIndex++;
+        renderCurrentQuestion();
+    } else if (state.generationInFlight) {
+        // Ultra-fast player caught up to background batches: wait briefly and auto-advance
+        state.waitingForNextBatch = true;
+        const nextBtn = document.getElementById('btn-next-question');
+        nextBtn.disabled = true;
+        nextBtn.textContent = 'Nächste Fragen laden …';
+    } else {
+        finishQuiz();
+    }
+}
+
+/* =========================================================================
+   9. END-OF-QUIZ SUMMARY, XP, BADGES & CONFETTI
+   ========================================================================= */
+function finishQuiz() {
+    stopLiveTimer();
+    playChime('finish');
+
+    const qz = state.quiz;
+    const totalTimeSec = Math.max(1, Math.round((Date.now() - qz.startTime) / 1000));
+    const avgTimeSec = qz.answers.reduce((sum, a) => sum + a.timeSec, 0) / Math.max(1, qz.answers.length);
+    const totalQ = qz.questions.length;
+    const pct = Math.round((qz.correctCount / totalQ) * 100);
+
+    const profile = loadProfile();
+    const xpEarned = Math.round(qz.score * 0.25 + qz.correctCount * 15);
+    profile.xp += xpEarned;
+    profile.quizzesPlayed += 1;
+    profile.totalCorrect += qz.correctCount;
+    if (qz.maxStreak > profile.bestStreak) profile.bestStreak = qz.maxStreak;
+
+    const newlyUnlocked = [];
+    const unlock = (id) => {
+        if (!profile.badges.includes(id)) {
+            profile.badges.push(id);
+            newlyUnlocked.push(BADGE_DEFS.find(b => b.id === id));
+        }
+    };
+
+    unlock('first_finish');
+    if (qz.blitzUnlockedInRun) unlock('blitz_answer');
+    if (qz.maxStreak >= 5) unlock('streak_5');
+    if (qz.maxStreak >= 10) unlock('streak_10');
+    if (qz.correctCount === totalQ && totalQ >= 20) unlock('perfect_20');
+    if (profile.totalCorrect >= 50) unlock('knowledge_hunter');
+    saveProfile(profile);
+
+    const record = {
+        id: 'rec_' + Date.now(),
+        player: profile.playerName || 'Lernprofi',
+        lesson: state.lesson ? state.lesson.filename : 'Lektion',
+        score: qz.score,
+        correct: qz.correctCount,
+        total: totalQ,
+        totalTimeSec,
+        avgTimeSec: Number(avgTimeSec.toFixed(1)),
+        dateIso: new Date().toISOString()
+    };
+    const lb = loadLeaderboard();
+    lb.push(record);
+    saveLeaderboard(lb);
+    state.lastSavedRecordId = record.id;
+
+    document.getElementById('quiz-active-container').classList.add('hidden');
+    document.getElementById('quiz-summary-container').classList.remove('hidden');
+
+    let emoji = '💪';
+    let headline = 'Weiter so – Übung macht den Meister!';
+    if (pct >= 90) { emoji = '🏆'; headline = 'Herausragend! Absolutes Meister-Niveau!'; }
+    else if (pct >= 70) { emoji = '🎉'; headline = 'Stark gemacht! Das Wissen sitzt!'; }
+    else if (pct >= 50) { emoji = '👍'; headline = 'Gute Basis – noch eine Runde!'; }
+
+    document.getElementById('summary-emoji').textContent = emoji;
+    document.getElementById('summary-headline').textContent = headline;
+    document.getElementById('summary-lesson-title').textContent = record.lesson;
+    document.getElementById('summary-score').textContent = qz.score.toLocaleString('de-DE');
+    document.getElementById('summary-accuracy').textContent = `${qz.correctCount} / ${totalQ} (${pct}%)`;
+    document.getElementById('summary-total-time').textContent = formatTime(totalTimeSec);
+    document.getElementById('summary-avg-time').textContent = `${avgTimeSec.toFixed(1)} s`;
+    document.getElementById('summary-max-streak').textContent = qz.maxStreak;
+    document.getElementById('summary-xp-earned').textContent = xpEarned;
+    document.getElementById('summary-player-name').value = profile.playerName;
+
+    const badgeBox = document.getElementById('summary-new-badges');
+    const badgeList = document.getElementById('summary-new-badges-list');
+    if (newlyUnlocked.length > 0) {
+        badgeBox.classList.remove('hidden');
+        badgeList.innerHTML = newlyUnlocked.map(b => `
+          <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-amber-400/50 text-xs font-bold">
+            <span>${b.icon}</span> ${b.title}
+          </span>
+        `).join('');
+    } else {
+        badgeBox.classList.add('hidden');
+    }
+
+    const reviewContainer = document.getElementById('review-list-container');
+    reviewContainer.classList.add('hidden');
+    document.getElementById('review-chevron').style.transform = 'rotate(0deg)';
+    const wrongCount = totalQ - qz.correctCount;
+    document.getElementById('review-subtitle').textContent = wrongCount === 0
+        ? `Perfekt! Alle ${totalQ} Fragen richtig beantwortet.`
+        : `${wrongCount} Fehler zum gezielten Nachlernen • Alle ${totalQ} Fragen ansehen`;
+
+    reviewContainer.innerHTML = qz.answers.map((a, idx) => `
+      <div class="p-4 sm:p-5 ${a.isCorrect ? '' : 'bg-rose-500/5'}">
+        <span class="font-mono-num text-xs font-bold ${a.isCorrect ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}">
+          Frage ${idx + 1} • ${a.isCorrect ? 'Richtig' : 'Falsch'} (${a.timeSec} s)
+        </span>
+        <p class="text-sm font-bold mt-1">${escapeHtml(a.question)}</p>
+        ${!a.isCorrect ? `<p class="text-xs text-rose-600 dark:text-rose-400 mt-1.5"><strong>Deine Antwort:</strong> ${escapeHtml(a.options[a.selectedIndex])}</p>` : ''}
+        <p class="text-xs text-emerald-700 dark:text-emerald-400 mt-1"><strong>Richtige Antwort:</strong> ${escapeHtml(a.options[a.correctIndex])}</p>
+        <p class="text-xs text-slate-600 dark:text-slate-400 mt-1.5 bg-slate-100/80 dark:bg-slate-800/60 p-2.5 rounded-lg">${escapeHtml(a.explanation)}</p>
+      </div>
+    `).join('');
+
+    if (pct >= 65) launchConfetti();
+}
+
+function saveCurrentRecord() {
+    const newName = document.getElementById('summary-player-name').value.trim();
+    if (!newName) {
+        showToast('Bitte gib einen Spielernamen ein.', 'warning');
+        return;
+    }
+    const profile = loadProfile();
+    profile.playerName = newName;
+    saveProfile(profile);
+    document.getElementById('player-name-input').value = newName;
+
+    if (state.lastSavedRecordId) {
+        const lb = loadLeaderboard();
+        const item = lb.find(r => r.id === state.lastSavedRecordId);
+        if (item) {
+            item.player = newName;
+            saveLeaderboard(lb);
+        }
+    }
+    showToast('Bestenliste aktualisiert!', 'success');
+}
+
+function toggleReviewList() {
+    const el = document.getElementById('review-list-container');
+    const chev = document.getElementById('review-chevron');
+    const hidden = el.classList.toggle('hidden');
+    chev.style.transform = hidden ? 'rotate(0deg)' : 'rotate(180deg)';
+}
+
+function launchConfetti() {
+    const canvas = document.getElementById('confetti-canvas');
+    canvas.classList.remove('hidden');
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    const ctx = canvas.getContext('2d');
+    const colors = ['#4285f4', '#34a853', '#fbbc04', '#ea4335', '#a855f7'];
+    const particles = Array.from({ length: 90 }, () => ({
+        x: Math.random() * canvas.width,
+        y: Math.random() * -canvas.height * 0.5,
+        w: Math.random() * 8 + 5,
+        h: Math.random() * 5 + 4,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        vx: (Math.random() - 0.5) * 3,
+        vy: Math.random() * 4 + 2.5,
+        rot: Math.random() * 360,
+        vRot: (Math.random() - 0.5) * 8
+    }));
+    let frames = 0;
+    function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        particles.forEach(p => {
+            p.x += p.vx; p.y += p.vy; p.rot += p.vRot;
+            ctx.save();
+            ctx.translate(p.x, p.y);
+            ctx.rotate((p.rot * Math.PI) / 180);
+            ctx.fillStyle = p.color;
+            ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+            ctx.restore();
+        });
+        if (++frames < 140) requestAnimationFrame(draw);
+        else canvas.classList.add('hidden');
+    }
+    requestAnimationFrame(draw);
+}
+
+/* =========================================================================
+   10. LEADERBOARD & ACHIEVEMENTS
+   ========================================================================= */
+function setLeaderboardSort(sortKey) {
+    state.leaderboardSort = sortKey;
+    renderLeaderboard();
+}
+
+function renderLeaderboard() {
+    document.querySelectorAll('.lb-sort-btn').forEach(btn => {
+        const active = btn.dataset.sort === state.leaderboardSort;
+        btn.className = `lb-sort-btn px-3.5 py-2 rounded-xl text-xs font-bold transition ${
+            active
+                ? 'bg-primary-gradient text-white shadow-sm'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+        }`;
+    });
+
+    const allEntries = loadLeaderboard();
+    const filterSelect = document.getElementById('lb-lesson-filter');
+    const currentFilter = filterSelect.value || 'ALL';
+    const lessons = Array.from(new Set(allEntries.map(e => e.lesson)));
+    filterSelect.innerHTML = '<option value="ALL">Alle Lektionen</option>' +
+        lessons.map(l => `<option value="${escapeHtml(l)}" ${l === currentFilter ? 'selected' : ''}>${escapeHtml(l)}</option>`).join('');
+
+    let entries = currentFilter === 'ALL' ? [...allEntries] : allEntries.filter(e => e.lesson === currentFilter);
+    if (state.leaderboardSort === 'score') entries.sort((a, b) => b.score - a.score || a.totalTimeSec - b.totalTimeSec);
+    else if (state.leaderboardSort === 'speed') entries.sort((a, b) => a.avgTimeSec - b.avgTimeSec || b.score - a.score);
+    else entries.sort((a, b) => new Date(b.dateIso) - new Date(a.dateIso));
+
+    const listEl = document.getElementById('leaderboard-list');
+    if (entries.length === 0) {
+        listEl.innerHTML = `
+          <div class="text-center py-10 text-slate-500 dark:text-slate-400">
+            <div class="text-4xl mb-2">📊</div>
+            <p class="font-bold text-sm">Noch keine Rekorde vorhanden</p>
+            <p class="text-xs mt-1">Spiele dein erstes 20-Fragen-Quiz, um dich hier einzutragen!</p>
+          </div>`;
+        return;
+    }
+
+    const medals = ['🥇', '🥈', '🥉'];
+    listEl.innerHTML = entries.map((e, idx) => {
+        const rankDisplay = idx < 3 ? medals[idx] : `#${idx + 1}`;
+        const dateStr = new Date(e.dateIso).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: '2-digit' });
+        return `
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-slate-50/80 dark:bg-slate-900/70 border hover:border-indigo-400/60 transition">
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="w-10 h-10 rounded-xl bg-white dark:bg-slate-950 border font-mono-num font-bold text-base flex items-center justify-center shrink-0">
+                ${rankDisplay}
+              </div>
+              <div class="min-w-0">
+                <div class="font-bold text-sm truncate">${escapeHtml(e.player)}</div>
+                <div class="text-xs text-slate-500 dark:text-slate-400 truncate">${escapeHtml(e.lesson)} • ${dateStr}</div>
+              </div>
+            </div>
+            <div class="grid grid-cols-4 gap-2 sm:gap-4 text-center sm:text-right shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 font-mono-num">
+              <div>
+                <div class="text-[10px] uppercase font-bold text-slate-400">Punkte</div>
+                <div class="text-sm font-bold text-indigo-600 dark:text-indigo-400">${e.score.toLocaleString('de-DE')}</div>
+              </div>
+              <div>
+                <div class="text-[10px] uppercase font-bold text-slate-400">Treffer</div>
+                <div class="text-sm font-bold text-emerald-600 dark:text-emerald-400">${e.correct}/${e.total}</div>
+              </div>
+              <div>
+                <div class="text-[10px] uppercase font-bold text-slate-400">Zeit</div>
+                <div class="text-sm font-bold">${formatTime(e.totalTimeSec)}</div>
+              </div>
+              <div>
+                <div class="text-[10px] uppercase font-bold text-slate-400">Ø / Frage</div>
+                <div class="text-sm font-bold text-amber-600 dark:text-amber-400">${e.avgTimeSec} s</div>
+              </div>
+            </div>
+          </div>`;
+    }).join('');
+}
+
+function requestClearLeaderboard() {
+    openConfirmModal(
+        'Rekorde löschen?',
+        'Möchtest du wirklich alle Einträge aus der Bestenliste dauerhaft entfernen?',
+        () => {
+            saveLeaderboard([]);
+            renderLeaderboard();
+            showToast('Bestenliste zurückgesetzt.', 'info');
+        }
+    );
+}
+
+function getLevelInfo(xp) {
+    let current = LEVELS[0], next = LEVELS[1];
+    for (let i = 0; i < LEVELS.length; i++) {
+        if (xp >= LEVELS[i].minXp) { current = LEVELS[i]; next = LEVELS[i + 1] || null; }
+    }
+    const progressPct = next ? Math.min(100, Math.round(((xp - current.minXp) / (next.minXp - current.minXp)) * 100)) : 100;
+    return { current, next, progressPct };
+}
+
+function renderHeaderProfile() {
+    const profile = loadProfile();
+    const { current } = getLevelInfo(profile.xp);
+    document.getElementById('header-level-name').textContent = current.name;
+    document.getElementById('header-xp').textContent = `${profile.xp.toLocaleString('de-DE')} XP`;
+}
+
+function renderAchievements() {
+    const profile = loadProfile();
+    const { current, next, progressPct } = getLevelInfo(profile.xp);
+
+    document.getElementById('ach-level-title').textContent = current.name;
+    document.getElementById('ach-total-xp').textContent = `${profile.xp.toLocaleString('de-DE')} XP`;
+    document.getElementById('ach-next-level-hint').textContent = next
+        ? `Noch ${(next.minXp - profile.xp).toLocaleString('de-DE')} XP bis ${next.name}`
+        : 'Höchster Rang erreicht!';
+    document.getElementById('ach-xp-bar').style.width = `${progressPct}%`;
+    document.getElementById('stat-quizzes-played').textContent = profile.quizzesPlayed;
+    document.getElementById('stat-total-correct').textContent = profile.totalCorrect;
+    document.getElementById('stat-best-streak').textContent = profile.bestStreak;
+
+    document.getElementById('achievements-grid').innerHTML = BADGE_DEFS.map(b => {
+        const unlocked = profile.badges.includes(b.id);
+        return `
+          <div class="p-4 rounded-2xl border transition ${
+              unlocked
+                  ? 'bg-amber-500/10 border-amber-400/50'
+                  : 'bg-slate-50/70 dark:bg-slate-900/50 opacity-55 grayscale'
+          }">
+            <div class="flex items-center gap-3">
+              <div class="w-12 h-12 rounded-2xl bg-white dark:bg-slate-950 border flex items-center justify-center text-2xl shrink-0">
+                ${b.icon}
+              </div>
+              <div>
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <h4 class="font-bold text-sm">${b.title}</h4>
+                  ${unlocked ? '<span class="text-[10px] font-mono-num font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-700 dark:text-emerald-300">Aktiv</span>' : ''}
+                </div>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">${b.desc}</p>
+              </div>
+            </div>
+          </div>`;
+    }).join('');
+}
+
+function escapeHtml(str) {
+    return String(str)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+/* =========================================================================
+   11. INITIALIZATION (All DOM listeners safely bound after DOMContentLoaded)
+   ========================================================================= */
+let I18N = {
+    de: {
+        header_subtitle: 'Turbo-Quiz aus PDF & Markdown',
+        nav_lesson: 'Lektion',
+        nav_quiz: 'Quiz',
+        nav_leaderboard: 'Bestenliste',
+        nav_achievements: 'Erfolge',
+        test_endpoints: 'LLM-Endpunkte testen (OpenRouter · Qwen · Ollama)',
+        clear_cache: 'Cache leeren',
+        save: 'Speichern',
+    },
+};
+
+async function loadI18nCatalog() {
+    try {
+        const res = await fetch('./src/lernblitz_i18n.json');
+        if (res.ok) {
+            const data = await res.json();
+            if (data && typeof data === 'object') {
+                I18N = data;
+                try { localStorage.setItem('lernblitz_i18n', JSON.stringify(data)); } catch {}
+            }
+        }
+    } catch {
+        try {
+            const cached = JSON.parse(localStorage.getItem('lernblitz_i18n') || 'null');
+            if (cached && typeof cached === 'object') I18N = cached;
+        } catch {}
+    }
+}
+
+function detectLanguage() {
+    const saved = localStorage.getItem('lernblitz_lang');
+    if (saved && ['de', 'fr', 'en', 'it'].includes(saved)) return saved;
+    const langs = navigator.languages || [navigator.language || 'de'];
+    for (const l of langs) {
+        const base = String(l).toLowerCase().split(/[-_]/)[0];
+        if (['de', 'fr', 'en', 'it'].includes(base)) return base;
+    }
+    return 'de';
+}
+
+function setLanguage(lang) {
+    const code = ['de', 'fr', 'en', 'it'].includes(lang) ? lang : 'de';
+    localStorage.setItem('lernblitz_lang', code);
+    document.documentElement.lang = code;
+    const sel = document.getElementById('lang-select');
+    if (sel) sel.value = code;
+    const dict = I18N[code] || I18N.de;
+    document.querySelectorAll('[data-i18n]').forEach((el) => {
+        const key = el.getAttribute('data-i18n');
+        if (key && dict[key]) el.textContent = dict[key];
+    });
+}
+
+window.addEventListener('DOMContentLoaded', async () => {
+    await loadI18nCatalog();
+    setLanguage(detectLanguage());
+    void autoProbeFastestLlm();
+    initPWA();
+    loadSettings();
+
+    // Modal bindings
+    document.getElementById('confirm-cancel').addEventListener('click', closeConfirmModal);
+    document.getElementById('confirm-ok').addEventListener('click', () => {
+        if (confirmCallback) confirmCallback();
+        closeConfirmModal();
+    });
+    document.getElementById('btn-open-settings').addEventListener('click', openSettingsModal);
+    document.getElementById('btn-close-settings').addEventListener('click', closeSettingsModal);
+    document.getElementById('btn-save-settings').addEventListener('click', saveSettingsFromModal);
+
+    // Dropzone bindings
+    const dropzone = document.getElementById('dropzone');
+    const fileInput = document.getElementById('file-input');
+    dropzone.addEventListener('click', () => fileInput.click());
+    dropzone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropzone.classList.add('border-indigo-500', 'bg-indigo-500/5');
+    });
+    dropzone.addEventListener('dragleave', () => {
+        dropzone.classList.remove('border-indigo-500', 'bg-indigo-500/5');
+    });
+    dropzone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropzone.classList.remove('border-indigo-500', 'bg-indigo-500/5');
+        if (e.dataTransfer.files?.[0]) handleFile(e.dataTransfer.files[0]);
+    });
+    fileInput.addEventListener('change', (e) => {
+        if (e.target.files?.[0]) {
+            handleFile(e.target.files[0]);
+            fileInput.value = '';
+        }
+    });
+
+    // Keyboard shortcuts: 1-4 to answer, Enter for Next
+    document.addEventListener('keydown', (e) => {
+        if (state.activeTab !== 'quiz' || !state.quiz) return;
+        if (document.getElementById('quiz-active-container').classList.contains('hidden')) return;
+        if (['1', '2', '3', '4'].includes(e.key) && !state.quiz.answeredCurrent) {
+            selectAnswer(parseInt(e.key, 10) - 1);
+        } else if (e.key === 'Enter' && state.quiz.answeredCurrent) {
+            e.preventDefault();
+            nextQuestion();
+        }
+    });
+
+    const profile = loadProfile();
+    document.getElementById('player-name-input').value = profile.playerName || '';
+    renderHeaderProfile();
+    renderAchievements();
+    renderLeaderboard();
+    switchTab('lesson');
+});

@@ -12,6 +12,8 @@
 
 # Environment files
 /.env
+/env.js
+env.js
 
 # Angular CLI and build artefacts
 /.angular-cli.json
